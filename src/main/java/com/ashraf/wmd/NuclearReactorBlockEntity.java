@@ -209,6 +209,7 @@ public class NuclearReactorBlockEntity extends ItemProcessBlockEntity implements
                     pos.toShortString(), level.dimension().location());
         }
         be.checkPortsOnce(level);
+        if (level instanceof ServerLevel bsl) be.buildTick(bsl);
         ProcessUnitBlockEntity.serverTick(level, pos, state, be);
         if (be.meltdownPending && !be.melted && level instanceof ServerLevel sl) be.meltdown(sl);
     }
@@ -655,6 +656,131 @@ public class NuclearReactorBlockEntity extends ItemProcessBlockEntity implements
         };
     }
 
+    private static final char[] KINDS = { 'P', 'F', 'S', 'R', 'C', 'I', 'W', 'O', 'E' };
+    private final int[] bStock = new int[KINDS.length];
+    private boolean building;
+    private int bAt, bPlaced;
+    private java.util.UUID builder;
+
+    private static int kindOf(char c) { for (int i = 0; i < KINDS.length; i++) if (KINDS[i] == c) return i; return -1; }
+
+    private static net.minecraft.world.level.block.Block blockOf(int kind) { return ReactorStructure.blockFor(KINDS[kind]); }
+
+    private static int[] needed() {
+        int[] n = new int[KINDS.length];
+        for (java.util.Map.Entry<Character, Integer> e : ReactorStructure.counts().entrySet()) { int k = kindOf(e.getKey()); if (k >= 0) n[k] = e.getValue(); }
+        return n;
+    }
+
+    private int[] standing(ServerLevel sl) {
+        int[] st = new int[KINDS.length];
+        Direction f = facing(), m = Machines.mount(getBlockState());
+        for (int y = ReactorStructure.Y0; y <= ReactorStructure.Y1; y++) for (int z = ReactorStructure.Z0; z <= ReactorStructure.Z1; z++) for (int x = ReactorStructure.X0; x <= ReactorStructure.X1; x++) {
+            int k = kindOf(ReactorStructure.at(x, y, z));
+            if (k >= 0 && sl.getBlockState(ReactorStructure.world(worldPosition, f, m, x, y, z)).is(blockOf(k))) st[k]++;
+        }
+        return st;
+    }
+
+    void startBuild(Player p) {
+        if (!(level instanceof ServerLevel sl)) return;
+        Direction f = facing(), m = Machines.mount(getBlockState());
+        if (!ClaimGuard.mayPlaceBox(sl, p, ReactorStructure.world(worldPosition, f, m, ReactorStructure.X0, ReactorStructure.Y0, ReactorStructure.Z0),
+                ReactorStructure.world(worldPosition, f, m, ReactorStructure.X1, ReactorStructure.Y0, ReactorStructure.Z1), null)) return;
+        int[] need = needed(), have = standing(sl);
+        boolean creative = p.getAbilities().instabuild;
+        int took = 0;
+        for (int i = 0; i < KINDS.length; i++) {
+            int want = need[i] - have[i] - bStock[i];
+            if (want <= 0) continue;
+            if (creative) { bStock[i] += want; continue; }
+            net.minecraft.world.item.Item item = blockOf(i).asItem();
+            for (net.minecraft.world.item.ItemStack s : p.getInventory().items) {
+                if (want <= 0) break;
+                if (!s.is(item)) continue;
+                int t = Math.min(want, s.getCount());
+                s.shrink(t); bStock[i] += t; want -= t; took += t;
+            }
+        }
+        p.getInventory().setChanged();
+        int ready = 0;
+        for (int i = 0; i < KINDS.length; i++) ready += bStock[i];
+        if (ready <= 0) { p.displayClientMessage(Component.translatable("message.wmd.reactor_build.nothing"), false); return; }
+        building = true; bAt = 0; bPlaced = 0; builder = p.getUUID();
+        setChanged();
+        p.displayClientMessage(Component.translatable("message.wmd.reactor_build.start", ready, took), true);
+    }
+
+    Component buildStatus(ServerLevel sl) {
+        int[] need = needed(), have = standing(sl);
+        net.minecraft.network.chat.MutableComponent c = Component.translatable("message.wmd.reactor_build.status");
+        for (int i = 0; i < KINDS.length; i++) c.append(Component.literal("\n" + (have[i] + bStock[i]) + " / " + need[i] + "  ")).append(blockOf(i).getName());
+        return c;
+    }
+
+    private void buildTick(ServerLevel sl) {
+        if (!building || sl.getGameTime() % Balance.RBUILD_GAP != 0) return;
+        BlockState st = getBlockState();
+        if (!(st.getBlock() instanceof NuclearReactorBlock) || st.getValue(NuclearReactorBlock.FORMED)) { building = false; setChanged(); return; }
+        Direction f = facing(), m = Machines.mount(st);
+        int w = ReactorStructure.X1 - ReactorStructure.X0 + 1, d = ReactorStructure.Z1 - ReactorStructure.Z0 + 1, total = w * d * (ReactorStructure.Y1 - ReactorStructure.Y0 + 1);
+        while (bAt < total) {
+            int i = bAt++;
+            int x = ReactorStructure.X0 + i % w, z = ReactorStructure.Z0 + (i / w) % d, y = ReactorStructure.Y0 + i / (w * d);
+            int k = kindOf(ReactorStructure.at(x, y, z));
+            if (k < 0) continue;
+            BlockPos p = ReactorStructure.world(worldPosition, f, m, x, y, z);
+            BlockState s = sl.getBlockState(p);
+            if (s.is(blockOf(k)) || bStock[k] <= 0 || !(s.isAir() || s.canBeReplaced())) continue;
+            sl.setBlock(p, blockOf(k).defaultBlockState(), 3);
+            bStock[k]--;
+            if (++bPlaced % Balance.RBUILD_SOUND_EVERY == 1) playOnce(sl, WmdSounds.BAY_CLAMP.get(), Balance.SND_MECH, 0.8F + 0.4F * y / ReactorStructure.Y1);
+            setChanged();
+            return;
+        }
+        building = false;
+        setChanged();
+        finishBuild(sl);
+    }
+
+    private void finishBuild(ServerLevel sl) {
+        Player p = builder == null ? null : sl.getServer().getPlayerList().getPlayer(builder);
+        BlockState st = getBlockState();
+        if (!(st.getBlock() instanceof NuclearReactorBlock rb) || st.getValue(NuclearReactorBlock.FORMED)) return;
+        ReactorStructure.Check c = ReactorStructure.check(sl, worldPosition, facing(), Machines.mount(st));
+        if (c.complete()) { rb.form(sl, worldPosition, p); return; }
+        if (p == null) return;
+        int[] missing = new int[KINDS.length];
+        int blocked = 0;
+        Direction f = facing(), m = Machines.mount(st);
+        for (int y = ReactorStructure.Y0; y <= ReactorStructure.Y1; y++) for (int z = ReactorStructure.Z0; z <= ReactorStructure.Z1; z++) for (int x = ReactorStructure.X0; x <= ReactorStructure.X1; x++) {
+            char ch = ReactorStructure.at(x, y, z);
+            if (ch == 'K') continue;
+            BlockState s = sl.getBlockState(ReactorStructure.world(worldPosition, f, m, x, y, z));
+            int k = kindOf(ch);
+            if (k < 0) { if (!s.isAir()) blocked++; }
+            else if (!s.is(blockOf(k))) { if (s.isAir() || s.canBeReplaced()) missing[k]++; else blocked++; }
+        }
+        net.minecraft.network.chat.MutableComponent list = Component.empty();
+        boolean any = false;
+        for (int i = 0; i < KINDS.length; i++) if (missing[i] > 0) { if (any) list.append(", "); list.append(missing[i] + " x ").append(blockOf(i).getName()); any = true; }
+        if (any) p.displayClientMessage(Component.translatable("message.wmd.reactor_build.partial", list), false);
+        if (blocked > 0) p.displayClientMessage(Component.translatable("message.wmd.reactor_form.missing", c.wrong(), c.first().getX(), c.first().getY(), c.first().getZ(), c.expected())
+                .withStyle(ChatFormatting.YELLOW), false);
+    }
+
+    @Override
+    public List<net.minecraft.world.item.ItemStack> takeAll() {
+        List<net.minecraft.world.item.ItemStack> l = new ArrayList<>(super.takeAll());
+        for (int i = 0; i < KINDS.length; i++) {
+            int n = bStock[i];
+            bStock[i] = 0;
+            while (n > 0) { int t = Math.min(n, 64); l.add(new net.minecraft.world.item.ItemStack(blockOf(i).asItem(), t)); n -= t; }
+        }
+        building = false;
+        return l;
+    }
+
     @Override
     protected void saveExtra(CompoundTag tag) {
         ownerData.write(tag);
@@ -669,6 +795,10 @@ public class NuclearReactorBlockEntity extends ItemProcessBlockEntity implements
         tag.putInt("breedLeft", breedLeft);
         tag.putInt("warned", warnedStage);
         tag.putInt("stage", stage);
+        tag.putIntArray("bStock", bStock);
+        tag.putBoolean("building", building);
+        tag.putInt("bAt", bAt);
+        if (builder != null) tag.putUUID("builder", builder);
     }
 
     @Override
@@ -688,6 +818,11 @@ public class NuclearReactorBlockEntity extends ItemProcessBlockEntity implements
         breedLeft = Math.max(0, tag.getInt("breedLeft"));
         warnedStage = tag.getInt("warned");
         stage = tag.getInt("stage");
+        int[] bs = tag.getIntArray("bStock");
+        for (int i = 0; i < bStock.length; i++) bStock[i] = i < bs.length ? Math.max(0, bs[i]) : 0;
+        building = tag.getBoolean("building");
+        bAt = Math.max(0, tag.getInt("bAt"));
+        builder = tag.hasUUID("builder") ? tag.getUUID("builder") : null;
 
         if (tag.contains("coolPct")) {
             coolPct = tag.getInt("coolPct");

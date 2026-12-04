@@ -97,6 +97,10 @@ public final class ShipFaction {
         boolean neutral = false;
         for (UUID u : o.machineOwners().keySet()) { Relation r = vs(defender, team, machine, u); if (r == Relation.HOSTILE) return r; neutral |= r == Relation.NEUTRAL; }
         for (UUID u : o.players().keySet()) { Relation r = vs(defender, team, machine, u); if (r == Relation.HOSTILE) return r; neutral |= r == Relation.NEUTRAL; }
+        if (neutral && defender != null) {
+            SableBridge.ShipInfo si = SableBridge.shipInfo(level, shipId);
+            if (si != null && si.worldCenter() != null && AccessStore.inRestrictedZone(level, defender, si.worldCenter())) return Relation.HOSTILE;
+        }
         return neutral ? Relation.NEUTRAL : Relation.FRIENDLY;
     }
 

@@ -15,6 +15,9 @@ import net.minecraft.world.phys.Vec3;
 
 public class EjectionSeatEntity extends Entity {
 
+    private static final EntityDataAccessor<Boolean> MODULAR = SynchedEntityData.defineId(EjectionSeatEntity.class, EntityDataSerializers.BOOLEAN);
+
+    private static final EntityDataAccessor<Integer> KIT = SynchedEntityData.defineId(EjectionSeatEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> TANDEM = SynchedEntityData.defineId(EjectionSeatEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> BACK = SynchedEntityData.defineId(EjectionSeatEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> CHUTE = SynchedEntityData.defineId(EjectionSeatEntity.class, EntityDataSerializers.INT);
@@ -38,6 +41,11 @@ public class EjectionSeatEntity extends Entity {
     }
 
     public boolean tandem() { return entityData.get(TANDEM); }
+
+    public boolean modular() { return entityData.get(MODULAR); }
+    void modular(boolean m) { entityData.set(MODULAR, m); }
+    public int kit() { return entityData.get(KIT); }
+    void kit(int k) { entityData.set(KIT, k); }
     public boolean back() { return entityData.get(BACK); }
 
     public boolean rocketing() { return age <= Balance.EJECT_ROCKET_TICKS && landedAt < 0; }
@@ -99,9 +107,9 @@ public class EjectionSeatEntity extends Entity {
     @Override
     protected Vec3 getPassengerAttachmentPoint(Entity passenger, EntityDimensions dims, float scale) { return new Vec3(0.0, 0.24, 0.0); }
 
-    @Override protected void defineSynchedData(SynchedEntityData.Builder b) { b.define(TANDEM, false); b.define(BACK, false); b.define(CHUTE, -1); b.define(UP, new org.joml.Vector3f(0.0F, 1.0F, 0.0F)); }
-    @Override protected void readAdditionalSaveData(CompoundTag tag) { age = tag.getInt("age"); landedAt = tag.contains("landed") ? tag.getInt("landed") : -1; entityData.set(TANDEM, tag.getBoolean("tandem")); entityData.set(BACK, tag.getBoolean("back")); }
-    @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putInt("age", age); if (landedAt >= 0) tag.putInt("landed", landedAt); tag.putBoolean("tandem", tandem()); tag.putBoolean("back", back()); }
+    @Override protected void defineSynchedData(SynchedEntityData.Builder b) { b.define(TANDEM, false); b.define(MODULAR, false); b.define(KIT, 0); b.define(BACK, false); b.define(CHUTE, -1); b.define(UP, new org.joml.Vector3f(0.0F, 1.0F, 0.0F)); }
+    @Override protected void readAdditionalSaveData(CompoundTag tag) { age = tag.getInt("age"); landedAt = tag.contains("landed") ? tag.getInt("landed") : -1; entityData.set(TANDEM, tag.getBoolean("tandem")); entityData.set(MODULAR, tag.getBoolean("modular")); entityData.set(KIT, tag.getInt("kit")); entityData.set(BACK, tag.getBoolean("back")); }
+    @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putInt("age", age); if (landedAt >= 0) tag.putInt("landed", landedAt); tag.putBoolean("tandem", tandem()); tag.putBoolean("modular", modular()); tag.putInt("kit", kit()); tag.putBoolean("back", back()); }
     @Override public boolean isPickable() { return false; }
     @Override public boolean shouldRiderSit() { return true; }
 }

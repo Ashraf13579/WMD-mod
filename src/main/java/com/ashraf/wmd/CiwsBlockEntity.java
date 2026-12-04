@@ -2,6 +2,7 @@ package com.ashraf.wmd;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
@@ -70,6 +71,34 @@ public class CiwsBlockEntity extends BlockEntity implements Owned, GeoBlockEntit
     private long nextJetBurst;
     private UUID jetLos;
     private boolean jetClear;
+
+    private record Gun(UUID owner, int frequency) {}
+    private static final Map<net.minecraft.resources.ResourceKey<Level>, Map<BlockPos, Gun>> GUNS = Statics.server(new java.util.concurrent.ConcurrentHashMap<>());
+
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> WAKE =
+            net.minecraft.server.level.TicketType.create("wmd_ciws_wake", java.util.Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong), Balance.CIWS_WAKE_TICKS);
+
+    private void keepLoaded(ServerLevel sl, BlockPos at) {
+        net.minecraft.world.level.ChunkPos c = new net.minecraft.world.level.ChunkPos(at);
+        sl.getChunkSource().addRegionTicket(WAKE, c, 2, c);
+    }
+
+    static void wake(ServerLevel sl, UUID owner, int frequency, Vec3 target) {
+        Map<BlockPos, Gun> guns = GUNS.get(sl.dimension());
+        if (guns == null || owner == null || target == null) return;
+        double r = Balance.CIWS_JET_RANGE + 64.0;
+        for (Map.Entry<BlockPos, Gun> e : guns.entrySet()) {
+            Gun g = e.getValue();
+            if (!owner.equals(g.owner()) || frequency != g.frequency() || Vec3.atCenterOf(e.getKey()).distanceToSqr(target) > r * r) continue;
+            if (SableBridge.isOnShip(sl, e.getKey())) continue;
+            if (sl.isLoaded(e.getKey()) && !(sl.getBlockEntity(e.getKey()) instanceof CiwsBlockEntity)) { guns.remove(e.getKey()); continue; }
+            net.minecraft.world.level.ChunkPos c = new net.minecraft.world.level.ChunkPos(e.getKey());
+            sl.getChunkSource().addRegionTicket(WAKE, c, 2, c);
+        }
+    }
+
+    private UUID jetLock;
+    private long jetLockAt, jetSeen;
     private long nextBurst;
 
     private final java.util.Set<Long> swarmBlocked = new java.util.HashSet<>();
@@ -134,7 +163,11 @@ public class CiwsBlockEntity extends BlockEntity implements Owned, GeoBlockEntit
         if (level instanceof net.minecraft.server.level.ServerLevel empSl && EmpField.jammed(empSl, pos)) return;
         CommandCenter.siteSeen(be);
         RadarEmit.note(be);
-        if (level instanceof ServerLevel sl) be.serverStep(sl, level.getGameTime());
+        if (level instanceof ServerLevel sl) {
+            if (AirGate.on() && be.owner != null && level.getGameTime() % 40 == 0)
+                GUNS.computeIfAbsent(sl.dimension(), k -> new java.util.concurrent.ConcurrentHashMap<>()).put(pos.immutable(), new Gun(be.owner, be.frequency));
+            be.serverStep(sl, level.getGameTime());
+        }
     }
 
     private void serverStep(ServerLevel sl, long now) {
@@ -461,13 +494,18 @@ public class CiwsBlockEntity extends BlockEntity implements Owned, GeoBlockEntit
 
     private boolean jetStep(ServerLevel sl, long now, Vec3 gun, AirGuns.Jet j) {
         if (!AirGate.on()) return false;
+        if (now % 20 == 0 && !SableBridge.isOnShip(sl, worldPosition)) keepLoaded(sl, worldPosition);
         Vec3 lead = j.lead(BULLET_SPEED);
         int r = slew(gun, lead);
         if (now % 4 == 0) store.use(Balance.CIWS_MOVE_FE);
         boolean changed = (r & 1) != 0;
         if (now % 4 == 0 || !j.id().equals(jetLos)) { jetClear = clearLine(sl, gun.add(j.pos().subtract(gun).normalize().scale(4.0)), j.pos()); jetLos = j.id(); }
         if (now % 10 == 0) Rwr.lock(sl, j.id(), gun, owner, "ciws", worldPosition.asLong(), now);
-        if ((r & 2) != 0 && jetClear && now >= nextJetBurst && rounds > 0 && store.getEnergyStored() >= Balance.CIWS_FIRE_FE) {
+
+        if (!j.id().equals(jetLock) || now - jetSeen > Balance.CIWS_JET_LOCK_BREAK) { jetLock = j.id(); jetLockAt = now; jetSeen = now; }
+        if (jetClear) jetSeen = now;
+        boolean locked = now - jetLockAt >= Balance.CIWS_JET_LOCK_TICKS;
+        if (locked && (r & 2) != 0 && jetClear && now >= nextJetBurst && rounds > 0 && store.getEnergyStored() >= Balance.CIWS_FIRE_FE) {
             int n = Math.min(rounds, Balance.CIWS_JET_ROUNDS);
             rounds -= n;
             store.use(Balance.CIWS_FIRE_FE);

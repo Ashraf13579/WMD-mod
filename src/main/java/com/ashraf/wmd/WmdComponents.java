@@ -28,4 +28,10 @@ public final class WmdComponents {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> SAT_TYPE =
             COMPONENTS.registerComponentType("sat_type", b -> b.persistent(com.mojang.serialization.Codec.STRING).networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SPRAY_CONFIG =
+            COMPONENTS.registerComponentType("spray_config", b -> b.persistent(com.mojang.serialization.Codec.INT).networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> DECAL_CONFIG =
+            COMPONENTS.registerComponentType("decal_config", b -> b.persistent(com.mojang.serialization.Codec.STRING).networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8));
 }

@@ -53,6 +53,15 @@ final class ShipModes {
         return true;
     }
 
+    private static final Map<UUID, Long> AIRBRAKE = Statics.server(new HashMap<>());
+
+    static void requestAirBrake(UUID ship, long now) { if (ship != null) AIRBRAKE.put(ship, now); }
+
+    static boolean airBrakeAsked(UUID ship, long now) {
+        Long t = ship == null ? null : AIRBRAKE.get(ship);
+        return t != null && now - t <= Balance.ABRK_REQUEST_TICKS;
+    }
+
     static boolean takeChuteRequest(UUID ship, long now) {
         Long t = ship == null ? null : CHUTE.get(ship);
         if (t == null) return false;

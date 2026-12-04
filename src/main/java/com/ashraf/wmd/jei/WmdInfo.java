@@ -146,6 +146,7 @@ public final class WmdInfo {
         info(reg, "aam_radar", Proc.n((long) Balance.AAM_RANGE[1]), Proc.n((long) Balance.AAM_PITBULL));
         info(reg, "aam_arm", Proc.n((long) Balance.AAM_RANGE[2]));
         info(reg, "aam_agm", Proc.n((long) Balance.AAM_RANGE[3]));
+        info(reg, "aam_agm_ff", Proc.n((long) Balance.AAM_RANGE[AirMissiles.AGM_FF]));
         info(reg, "aam_meteor", Proc.n((long) Balance.AAM_RANGE[AirMissiles.METEOR]), Proc.n((long) Balance.AIR_NOSE_LOCK_RANGE));
         info(reg, "aam_heavy", Proc.n((long) Balance.AAM_RANGE[AirMissiles.HEAVY]));
         info(reg, "datalink_seeker");

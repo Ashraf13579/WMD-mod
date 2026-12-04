@@ -41,7 +41,7 @@ public final class DevTestCommands {
 
     private static final String[] TABS = { "wmd_air_battles", "wmd_deep_sea" };
 
-    private static final String[] ARM_STORE = { "aam_heat", "aam_radar", "aam_arm", "aam_agm", "ashm", "bomb_iron", "bomb_laser", "bomb_glide", "bomb_cluster",
+    private static final String[] ARM_STORE = { "aam_heat", "aam_radar", "aam_arm", "aam_agm", "aam_agm_ff", "ashm", "bomb_iron", "bomb_laser", "bomb_glide", "bomb_cluster",
             "air_rocket", "ciws_ammo", "flare_pack", "chaff_pod", "jato_booster", "shell_howitzer_he", "shell_howitzer_flak" };
 
     @SubscribeEvent

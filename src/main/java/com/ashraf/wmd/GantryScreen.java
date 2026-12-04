@@ -62,8 +62,8 @@ public class GantryScreen extends AbstractContainerScreen<GantryMenu> {
         g.drawString(font, Component.translatable(P + "panel"), sx + 7, sy + 6, WmdUi.TEXT, false);
         WmdUi.divider(g, sx + 6, sy + 16, PW - 12);
         int st = menu.get(GantryMenu.D_STATUS);
-        int kind = st == GantryCabinetBlockEntity.ST_WORKING ? WmdUi.K_GOOD : st == GantryCabinetBlockEntity.ST_READY || st == GantryCabinetBlockEntity.ST_DONE ? WmdUi.K_INFO
-                : st == GantryCabinetBlockEntity.ST_PARTS || st == GantryCabinetBlockEntity.ST_NO_CRAFT ? WmdUi.K_WARN : WmdUi.K_BAD;
+        int kind = st == GantryCabinetBlockEntity.ST_WORKING ? WmdUi.K_GOOD : st == GantryCabinetBlockEntity.ST_READY || st == GantryCabinetBlockEntity.ST_DONE || st == GantryCabinetBlockEntity.ST_ASSEMBLED ? WmdUi.K_INFO
+                : st == GantryCabinetBlockEntity.ST_PARTS || st == GantryCabinetBlockEntity.ST_NO_CRAFT || st == GantryCabinetBlockEntity.ST_HAND_ASSEMBLE ? WmdUi.K_WARN : WmdUi.K_BAD;
         WmdUi.chip(g, font, sx + 6, sy + 20, Component.translatable(P + "st." + st), kind, st == GantryCabinetBlockEntity.ST_WORKING);
         int len = menu.get(GantryMenu.D_LEN), span = menu.get(GantryMenu.D_SPAN);
         Component[] lines = {

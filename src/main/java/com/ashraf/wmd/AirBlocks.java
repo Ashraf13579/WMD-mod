@@ -46,6 +46,12 @@ public final class AirBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<JetCockpitBlockEntity>> FLIGHT_DECK_BE =
             Wmd.BLOCK_ENTITY_TYPES.register("flight_deck", () -> BlockEntityType.Builder.<JetCockpitBlockEntity>of((pos, st) -> new JetCockpitBlockEntity(AirBlocks.FLIGHT_DECK_BE.get(), pos, st), FLIGHT_DECK.get()).build(null));
 
+    public static final DeferredBlock<JetCockpitBlock> MOD_COCKPIT = Wmd.BLOCKS.registerBlock("mod_cockpit_hull", JetCockpitBlock::modular,
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5.0F, 15.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).noOcclusion().lightLevel(UnitBlock.light(2)));
+    public static final DeferredItem<BlockItem> MOD_COCKPIT_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_cockpit_hull", MOD_COCKPIT);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<JetCockpitBlockEntity>> MOD_COCKPIT_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_cockpit_hull", () -> BlockEntityType.Builder.<JetCockpitBlockEntity>of((pos, st) -> new JetCockpitBlockEntity(AirBlocks.MOD_COCKPIT_BE.get(), pos, st), MOD_COCKPIT.get()).build(null));
+
     public static final DeferredHolder<net.minecraft.world.entity.EntityType<?>, net.minecraft.world.entity.EntityType<CockpitSeatEntity>> COCKPIT_SEAT = Wmd.ENTITY_TYPES.register("cockpit_seat",
             () -> net.minecraft.world.entity.EntityType.Builder.<CockpitSeatEntity>of(CockpitSeatEntity::new, net.minecraft.world.entity.MobCategory.MISC).sized(0.5F, 0.3F).clientTrackingRange(10).build("cockpit_seat"));
     public static final DeferredHolder<net.minecraft.world.entity.EntityType<?>, net.minecraft.world.entity.EntityType<EjectionSeatEntity>> EJECTION_SEAT = Wmd.ENTITY_TYPES.register("ejection_seat",
@@ -97,6 +103,8 @@ public final class AirBlocks {
     public static final DeferredItem<AamItem> AAM_ARM = Wmd.ITEMS.register("aam_arm", () -> new AamItem(new net.minecraft.world.item.Item.Properties().stacksTo(4), AirMissiles.ARM));
 
     public static final DeferredItem<AamItem> AAM_AGM = Wmd.ITEMS.register("aam_agm", () -> new AamItem(new net.minecraft.world.item.Item.Properties().stacksTo(4), AirMissiles.AGM));
+
+    public static final DeferredItem<AamItem> AAM_AGM_FF = Wmd.ITEMS.register("aam_agm_ff", () -> new AamItem(new net.minecraft.world.item.Item.Properties().stacksTo(4), AirMissiles.AGM_FF));
 
     public static final DeferredItem<SeekerModuleItem> RADAR_SEEKER = Wmd.ITEMS.register("radar_seeker", () -> new SeekerModuleItem(new net.minecraft.world.item.Item.Properties().stacksTo(16), MissileBuild.SEEK_RADAR));
 
@@ -188,6 +196,271 @@ public final class AirBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DragChuteBlockEntity>> DRAG_CHUTE_BE =
             Wmd.BLOCK_ENTITY_TYPES.register("drag_chute", () -> BlockEntityType.Builder.of(DragChuteBlockEntity::new, DRAG_CHUTE.get()).build(null));
 
+    public static final DeferredItem<SprayGunItem> SPRAY_GUN = Wmd.ITEMS.register("spray_gun",
+            () -> new SprayGunItem(new net.minecraft.world.item.Item.Properties().stacksTo(1)));
+    public static final DeferredItem<DecalApplicatorItem> DECAL_APPLICATOR = Wmd.ITEMS.register("decal_applicator",
+            () -> new DecalApplicatorItem(new net.minecraft.world.item.Item.Properties().stacksTo(1)));
+
+    private static BlockBehaviour.Properties modAirProps() { return BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 12.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).noOcclusion(); }
+    public static final DeferredBlock<ModWingBlock> MOD_WING_SWEPT = Wmd.BLOCKS.registerBlock("mod_wing_swept", p -> SableBridge.newModWing(p, ModWingBlock.Kind.SWEPT), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_SWEPT_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_swept", MOD_WING_SWEPT);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_SWEPT_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_swept", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.SWEPT, pos, st), MOD_WING_SWEPT.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_DELTA = Wmd.BLOCKS.registerBlock("mod_wing_delta", p -> SableBridge.newModWing(p, ModWingBlock.Kind.DELTA), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_DELTA_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_delta", MOD_WING_DELTA);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_DELTA_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_delta", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.DELTA, pos, st), MOD_WING_DELTA.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_ATTACKER = Wmd.BLOCKS.registerBlock("mod_wing_attacker", p -> SableBridge.newModWing(p, ModWingBlock.Kind.ATTACKER), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_ATTACKER_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_attacker", MOD_WING_ATTACKER);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_ATTACKER_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_attacker", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.ATTACKER, pos, st), MOD_WING_ATTACKER.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_TWIN = Wmd.BLOCKS.registerBlock("mod_tail_twin", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_TWIN), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_TWIN_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_twin", MOD_TAIL_TWIN);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_TWIN_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_twin", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_TWIN, pos, st), MOD_TAIL_TWIN.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_SINGLE = Wmd.BLOCKS.registerBlock("mod_tail_single", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_SINGLE), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_SINGLE_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_single", MOD_TAIL_SINGLE);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_SINGLE_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_single", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_SINGLE, pos, st), MOD_TAIL_SINGLE.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_FIGHTER = Wmd.BLOCKS.registerBlock("mod_nose_fighter", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_FIGHTER), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_FIGHTER_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_fighter", MOD_NOSE_FIGHTER);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_FIGHTER_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_fighter", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_FIGHTER, pos, st), MOD_NOSE_FIGHTER.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_STEALTH = Wmd.BLOCKS.registerBlock("mod_nose_stealth", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_STEALTH), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_STEALTH_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_stealth", MOD_NOSE_STEALTH);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_STEALTH_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_stealth", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_STEALTH, pos, st), MOD_NOSE_STEALTH.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_CANARD = Wmd.BLOCKS.registerBlock("mod_canard", p -> SableBridge.newModWing(p, ModWingBlock.Kind.CANARD), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_CANARD_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_canard", MOD_CANARD);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_CANARD_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_canard", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.CANARD, pos, st), MOD_CANARD.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_INTAKE_SIDE = Wmd.BLOCKS.registerBlock("mod_intake_side", p -> SableBridge.newModWing(p, ModWingBlock.Kind.INTAKE_SIDE), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_INTAKE_SIDE_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_intake_side", MOD_INTAKE_SIDE);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_INTAKE_SIDE_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_intake_side", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.INTAKE_SIDE, pos, st), MOD_INTAKE_SIDE.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_BELLY_HULL = Wmd.BLOCKS.registerBlock("mod_belly_hull", p -> SableBridge.newModWing(p, ModWingBlock.Kind.BELLY_HULL), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_BELLY_HULL_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_belly_hull", MOD_BELLY_HULL);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_BELLY_HULL_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_belly_hull", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.BELLY_HULL, pos, st), MOD_BELLY_HULL.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_BAY_MID = Wmd.BLOCKS.registerBlock("mod_bay_mid", p -> SableBridge.newModWing(p, ModWingBlock.Kind.BAY_MID), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_BAY_MID_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_bay_mid", MOD_BAY_MID);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_BAY_MID_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_bay_mid", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.BAY_MID, pos, st), MOD_BAY_MID.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_SPINE_DORSAL = Wmd.BLOCKS.registerBlock("mod_spine_dorsal", p -> SableBridge.newModWing(p, ModWingBlock.Kind.SPINE_DORSAL), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_SPINE_DORSAL_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_spine_dorsal", MOD_SPINE_DORSAL);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_SPINE_DORSAL_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_spine_dorsal", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.SPINE_DORSAL, pos, st), MOD_SPINE_DORSAL.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_WING_SWING = Wmd.BLOCKS.registerBlock("mod_wing_swing", p -> SableBridge.newModWing(p, ModWingBlock.Kind.SWING), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_SWING_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_swing", MOD_WING_SWING);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_SWING_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_swing", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.SWING, pos, st), MOD_WING_SWING.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_FORWARD = Wmd.BLOCKS.registerBlock("mod_wing_forward", p -> SableBridge.newModWing(p, ModWingBlock.Kind.FORWARD), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_FORWARD_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_forward", MOD_WING_FORWARD);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_FORWARD_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_forward", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.FORWARD, pos, st), MOD_WING_FORWARD.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_V = Wmd.BLOCKS.registerBlock("mod_tail_v", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_V), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_V_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_v", MOD_TAIL_V);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_V_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_v", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_V, pos, st), MOD_TAIL_V.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_INTAKE_DSI = Wmd.BLOCKS.registerBlock("mod_intake_dsi", p -> SableBridge.newModWing(p, ModWingBlock.Kind.INTAKE_DSI), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_INTAKE_DSI_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_intake_dsi", MOD_INTAKE_DSI);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_INTAKE_DSI_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_intake_dsi", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.INTAKE_DSI, pos, st), MOD_INTAKE_DSI.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_WING_STEALTH = Wmd.BLOCKS.registerBlock("mod_wing_stealth", p -> SableBridge.newModWing(p, ModWingBlock.Kind.STEALTH_WING), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_STEALTH_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_stealth", MOD_WING_STEALTH);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_STEALTH_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_stealth", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.STEALTH_WING, pos, st), MOD_WING_STEALTH.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_ATTACKER = Wmd.BLOCKS.registerBlock("mod_nose_attacker", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_ATTACKER), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_ATTACKER_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_attacker", MOD_NOSE_ATTACKER);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_ATTACKER_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_attacker", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_ATTACKER, pos, st), MOD_NOSE_ATTACKER.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_VTOL_MID = Wmd.BLOCKS.registerBlock("mod_vtol_mid", p -> SableBridge.newModWing(p, ModWingBlock.Kind.VTOL_MID), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_VTOL_MID_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_vtol_mid", MOD_VTOL_MID);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_VTOL_MID_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_vtol_mid", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.VTOL_MID, pos, st), MOD_VTOL_MID.get()).build(null));
+    public static final DeferredBlock<JetCockpitBlock> MOD_COCKPIT_TANDEM = Wmd.BLOCKS.registerBlock("mod_cockpit_tandem", JetCockpitBlock::modularTandem, modAirProps());
+    public static final DeferredItem<BlockItem> MOD_COCKPIT_TANDEM_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_cockpit_tandem", MOD_COCKPIT_TANDEM);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<JetCockpitBlockEntity>> MOD_COCKPIT_TANDEM_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_cockpit_tandem", () -> BlockEntityType.Builder.of((pos, st) -> new JetCockpitBlockEntity(AirBlocks.MOD_COCKPIT_TANDEM_BE.get(), pos, st), MOD_COCKPIT_TANDEM.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_NEEDLE = Wmd.BLOCKS.registerBlock("mod_nose_needle", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_NEEDLE), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_NEEDLE_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_needle", MOD_NOSE_NEEDLE);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_NEEDLE_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_needle", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_NEEDLE, pos, st), MOD_NOSE_NEEDLE.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_H = Wmd.BLOCKS.registerBlock("mod_tail_h", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_H), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_H_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_h", MOD_TAIL_H);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_H_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_h", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_H, pos, st), MOD_TAIL_H.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_INTAKE_CHIN = Wmd.BLOCKS.registerBlock("mod_intake_chin", p -> SableBridge.newModWing(p, ModWingBlock.Kind.INTAKE_CHIN), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_INTAKE_CHIN_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_intake_chin", MOD_INTAKE_CHIN);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_INTAKE_CHIN_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_intake_chin", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.INTAKE_CHIN, pos, st), MOD_INTAKE_CHIN.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_WING_CARRIER = Wmd.BLOCKS.registerBlock("mod_wing_carrier", p -> SableBridge.newModWing(p, ModWingBlock.Kind.CARRIER_WING), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_CARRIER_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_carrier", MOD_WING_CARRIER);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_CARRIER_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_carrier", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.CARRIER_WING, pos, st), MOD_WING_CARRIER.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_T = Wmd.BLOCKS.registerBlock("mod_tail_t", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_T), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_T_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_t", MOD_TAIL_T);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_T_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_t", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_T, pos, st), MOD_TAIL_T.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_MID_AWACS = Wmd.BLOCKS.registerBlock("mod_mid_awacs", p -> SableBridge.newModWing(p, ModWingBlock.Kind.MID_AWACS), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_MID_AWACS_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_mid_awacs", MOD_MID_AWACS);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_MID_AWACS_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_mid_awacs", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.MID_AWACS, pos, st), MOD_MID_AWACS.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_DUCKBILL = Wmd.BLOCKS.registerBlock("mod_nose_duckbill", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_DUCKBILL), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_DUCKBILL_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_duckbill", MOD_NOSE_DUCKBILL);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_DUCKBILL_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_duckbill", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_DUCKBILL, pos, st), MOD_NOSE_DUCKBILL.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_NIGHTHAWK = Wmd.BLOCKS.registerBlock("mod_nose_nighthawk", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_NIGHTHAWK), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_NIGHTHAWK_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_nighthawk", MOD_NOSE_NIGHTHAWK);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_NIGHTHAWK_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_nighthawk", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_NIGHTHAWK, pos, st), MOD_NOSE_NIGHTHAWK.get()).build(null));
+    public static final DeferredBlock<JetCockpitBlock> MOD_COCKPIT_NIGHTHAWK = Wmd.BLOCKS.registerBlock("mod_cockpit_nighthawk", JetCockpitBlock::modularNighthawk, modAirProps());
+    public static final DeferredItem<BlockItem> MOD_COCKPIT_NIGHTHAWK_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_cockpit_nighthawk", MOD_COCKPIT_NIGHTHAWK);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<JetCockpitBlockEntity>> MOD_COCKPIT_NIGHTHAWK_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_cockpit_nighthawk", () -> BlockEntityType.Builder.of((pos, st) -> new JetCockpitBlockEntity(AirBlocks.MOD_COCKPIT_NIGHTHAWK_BE.get(), pos, st), MOD_COCKPIT_NIGHTHAWK.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_WING_NIGHTHAWK = Wmd.BLOCKS.registerBlock("mod_wing_nighthawk", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NIGHTHAWK_WING), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_NIGHTHAWK_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_nighthawk", MOD_WING_NIGHTHAWK);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_NIGHTHAWK_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_nighthawk", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NIGHTHAWK_WING, pos, st), MOD_WING_NIGHTHAWK.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_NIGHTHAWK = Wmd.BLOCKS.registerBlock("mod_tail_nighthawk", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_NIGHTHAWK), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_NIGHTHAWK_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_nighthawk", MOD_TAIL_NIGHTHAWK);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_NIGHTHAWK_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_nighthawk", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_NIGHTHAWK, pos, st), MOD_TAIL_NIGHTHAWK.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_B2_WING = Wmd.BLOCKS.registerBlock("mod_b2_wing", p -> SableBridge.newModWing(p, ModWingBlock.Kind.B2_WING), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_B2_WING_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_b2_wing", MOD_B2_WING);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_B2_WING_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_b2_wing", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.B2_WING, pos, st), MOD_B2_WING.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_B2_REAR = Wmd.BLOCKS.registerBlock("mod_b2_rear", p -> SableBridge.newModWing(p, ModWingBlock.Kind.B2_REAR), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_B2_REAR_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_b2_rear", MOD_B2_REAR);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_B2_REAR_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_b2_rear", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.B2_REAR, pos, st), MOD_B2_REAR.get()).build(null));
+    public static final DeferredBlock<JetCockpitBlock> MOD_B2_FRONT = Wmd.BLOCKS.registerBlock("mod_b2_front", JetCockpitBlock::modularB2, modAirProps());
+    public static final DeferredItem<BlockItem> MOD_B2_FRONT_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_b2_front", MOD_B2_FRONT);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<JetCockpitBlockEntity>> MOD_B2_FRONT_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_b2_front", () -> BlockEntityType.Builder.of((pos, st) -> new JetCockpitBlockEntity(AirBlocks.MOD_B2_FRONT_BE.get(), pos, st), MOD_B2_FRONT.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_MID_SHIELD = Wmd.BLOCKS.registerBlock("mod_mid_shield", p -> SableBridge.newModWing(p, ModWingBlock.Kind.MID_SHIELD), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_MID_SHIELD_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_mid_shield", MOD_MID_SHIELD);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_MID_SHIELD_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_mid_shield", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.MID_SHIELD, pos, st), MOD_MID_SHIELD.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_F22 = Wmd.BLOCKS.registerBlock("mod_nose_f22", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_F22), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_F22_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_f22", MOD_NOSE_F22);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_F22_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_f22", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_F22, pos, st), MOD_NOSE_F22.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_INTAKE_F22 = Wmd.BLOCKS.registerBlock("mod_intake_f22", p -> SableBridge.newModWing(p, ModWingBlock.Kind.INTAKE_F22), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_INTAKE_F22_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_intake_f22", MOD_INTAKE_F22);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_INTAKE_F22_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_intake_f22", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.INTAKE_F22, pos, st), MOD_INTAKE_F22.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_F22 = Wmd.BLOCKS.registerBlock("mod_wing_f22", p -> SableBridge.newModWing(p, ModWingBlock.Kind.WING_F22), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_F22_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_f22", MOD_WING_F22);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_F22_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_f22", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.WING_F22, pos, st), MOD_WING_F22.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_F22 = Wmd.BLOCKS.registerBlock("mod_tail_f22", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_F22), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_F22_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_f22", MOD_TAIL_F22);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_F22_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_f22", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_F22, pos, st), MOD_TAIL_F22.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_F35 = Wmd.BLOCKS.registerBlock("mod_nose_f35", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_F35), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_F35_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_f35", MOD_NOSE_F35);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_F35_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_f35", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_F35, pos, st), MOD_NOSE_F35.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_INTAKE_F35 = Wmd.BLOCKS.registerBlock("mod_intake_f35", p -> SableBridge.newModWing(p, ModWingBlock.Kind.INTAKE_F35), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_INTAKE_F35_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_intake_f35", MOD_INTAKE_F35);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_INTAKE_F35_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_intake_f35", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.INTAKE_F35, pos, st), MOD_INTAKE_F35.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_F35 = Wmd.BLOCKS.registerBlock("mod_wing_f35", p -> SableBridge.newModWing(p, ModWingBlock.Kind.WING_F35), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_F35_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_f35", MOD_WING_F35);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_F35_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_f35", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.WING_F35, pos, st), MOD_WING_F35.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_F35 = Wmd.BLOCKS.registerBlock("mod_tail_f35", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_F35), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_F35_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_f35", MOD_TAIL_F35);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_F35_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_f35", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_F35, pos, st), MOD_TAIL_F35.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_FA18 = Wmd.BLOCKS.registerBlock("mod_nose_fa18", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_FA18), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_FA18_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_fa18", MOD_NOSE_FA18);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_FA18_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_fa18", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_FA18, pos, st), MOD_NOSE_FA18.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_INTAKE_FA18 = Wmd.BLOCKS.registerBlock("mod_intake_fa18", p -> SableBridge.newModWing(p, ModWingBlock.Kind.INTAKE_FA18), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_INTAKE_FA18_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_intake_fa18", MOD_INTAKE_FA18);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_INTAKE_FA18_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_intake_fa18", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.INTAKE_FA18, pos, st), MOD_INTAKE_FA18.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_FA18 = Wmd.BLOCKS.registerBlock("mod_wing_fa18", p -> SableBridge.newModWing(p, ModWingBlock.Kind.WING_FA18), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_FA18_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_fa18", MOD_WING_FA18);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_FA18_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_fa18", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.WING_FA18, pos, st), MOD_WING_FA18.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_FA18 = Wmd.BLOCKS.registerBlock("mod_tail_fa18", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_FA18), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_FA18_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_fa18", MOD_TAIL_FA18);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_FA18_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_fa18", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_FA18, pos, st), MOD_TAIL_FA18.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_NOSE_F14 = Wmd.BLOCKS.registerBlock("mod_nose_f14", p -> SableBridge.newModWing(p, ModWingBlock.Kind.NOSE_F14), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_NOSE_F14_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_nose_f14", MOD_NOSE_F14);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_NOSE_F14_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_nose_f14", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.NOSE_F14, pos, st), MOD_NOSE_F14.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_INTAKE_F14 = Wmd.BLOCKS.registerBlock("mod_intake_f14", p -> SableBridge.newModWing(p, ModWingBlock.Kind.INTAKE_F14), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_INTAKE_F14_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_intake_f14", MOD_INTAKE_F14);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_INTAKE_F14_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_intake_f14", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.INTAKE_F14, pos, st), MOD_INTAKE_F14.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_F14 = Wmd.BLOCKS.registerBlock("mod_wing_f14", p -> SableBridge.newModWing(p, ModWingBlock.Kind.WING_F14), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_F14_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_f14", MOD_WING_F14);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_F14_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_f14", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.WING_F14, pos, st), MOD_WING_F14.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_F14 = Wmd.BLOCKS.registerBlock("mod_tail_f14", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_F14), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_F14_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_f14", MOD_TAIL_F14);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_F14_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_f14", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_F14, pos, st), MOD_TAIL_F14.get()).build(null));
+
+    public static final DeferredBlock<ModWingBlock> MOD_WING_SU34 = Wmd.BLOCKS.registerBlock("mod_wing_su34", p -> SableBridge.newModWing(p, ModWingBlock.Kind.WING_SU34), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_SU34_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_su34", MOD_WING_SU34);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_SU34_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_su34", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.WING_SU34, pos, st), MOD_WING_SU34.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_SU34 = Wmd.BLOCKS.registerBlock("mod_tail_su34", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_SU34), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_SU34_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_su34", MOD_TAIL_SU34);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_SU34_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_su34", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_SU34, pos, st), MOD_TAIL_SU34.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_TAIL_A10 = Wmd.BLOCKS.registerBlock("mod_tail_a10", p -> SableBridge.newModWing(p, ModWingBlock.Kind.TAIL_A10), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_TAIL_A10_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_tail_a10", MOD_TAIL_A10);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_TAIL_A10_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_tail_a10", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.TAIL_A10, pos, st), MOD_TAIL_A10.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_WING_E3 = Wmd.BLOCKS.registerBlock("mod_wing_e3", p -> SableBridge.newModWing(p, ModWingBlock.Kind.WING_E3), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_WING_E3_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_wing_e3", MOD_WING_E3);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_WING_E3_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_wing_e3", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.WING_E3, pos, st), MOD_WING_E3.get()).build(null));
+
+    public static final DeferredBlock<InternalCannonBlock> INTERNAL_CANNON = Wmd.BLOCKS.registerBlock("internal_cannon", InternalCannonBlock::new, modAirProps());
+    public static final DeferredItem<BlockItem> INTERNAL_CANNON_ITEM = Wmd.ITEMS.registerSimpleBlockItem("internal_cannon", INTERNAL_CANNON);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<InternalCannonBlockEntity>> INTERNAL_CANNON_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("internal_cannon", () -> BlockEntityType.Builder.of(InternalCannonBlockEntity::new, INTERNAL_CANNON.get()).build(null));
+    public static final DeferredBlock<RotaryBayBlock> ROTARY_BAY = Wmd.BLOCKS.registerBlock("rotary_bay", RotaryBayBlock::new, modAirProps());
+    public static final DeferredItem<BlockItem> ROTARY_BAY_ITEM = Wmd.ITEMS.registerSimpleBlockItem("rotary_bay", ROTARY_BAY);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RotaryBayBlockEntity>> ROTARY_BAY_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("rotary_bay", () -> BlockEntityType.Builder.of(RotaryBayBlockEntity::new, ROTARY_BAY.get()).build(null));
+    public static final DeferredBlock<CrewStationBlock> CREW_STATION = Wmd.BLOCKS.registerBlock("crew_station", CrewStationBlock::new, modAirProps());
+    public static final DeferredItem<BlockItem> CREW_STATION_ITEM = Wmd.ITEMS.registerSimpleBlockItem("crew_station", CREW_STATION);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CrewStationBlockEntity>> CREW_STATION_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("crew_station", () -> BlockEntityType.Builder.of(CrewStationBlockEntity::new, CREW_STATION.get()).build(null));
+    public static final DeferredBlock<ModWingBlock> MOD_SYSTEMS_PLUG = Wmd.BLOCKS.registerBlock("mod_systems_plug", p -> SableBridge.newModWing(p, ModWingBlock.Kind.SYSTEMS), modAirProps());
+    public static final DeferredItem<BlockItem> MOD_SYSTEMS_PLUG_ITEM = Wmd.ITEMS.registerSimpleBlockItem("mod_systems_plug", MOD_SYSTEMS_PLUG);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ModWingBlockEntity>> MOD_SYSTEMS_PLUG_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("mod_systems_plug", () -> BlockEntityType.Builder.of((pos, st) -> new ModWingBlockEntity(ModWingBlock.Kind.SYSTEMS, pos, st), MOD_SYSTEMS_PLUG.get()).build(null));
+    public static final DeferredHolder<net.minecraft.world.entity.EntityType<?>, net.minecraft.world.entity.EntityType<DetachedAirframeEntity>> DETACHED_AIRFRAME =
+            Wmd.ENTITY_TYPES.register("detached_airframe", () -> net.minecraft.world.entity.EntityType.Builder.<DetachedAirframeEntity>of(DetachedAirframeEntity::new, net.minecraft.world.entity.MobCategory.MISC)
+                    .sized(1.6F, 0.6F).clientTrackingRange(16).updateInterval(2).build("detached_airframe"));
+    public static final DeferredBlock<AirBrakeBlock> AIR_BRAKE = Wmd.BLOCKS.registerBlock("air_brake", AirBrakeBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 10.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).noOcclusion());
+    public static final DeferredItem<BlockItem> AIR_BRAKE_ITEM = Wmd.ITEMS.registerSimpleBlockItem("air_brake", AIR_BRAKE);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AirBrakeBlockEntity>> AIR_BRAKE_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("air_brake", () -> BlockEntityType.Builder.of(AirBrakeBlockEntity::new, AIR_BRAKE.get()).build(null));
+
     public static final DeferredBlock<SurveyScannerBlock> SURVEY_SCANNER = Wmd.BLOCKS.registerBlock("survey_scanner", SurveyScannerBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 10.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).noOcclusion());
     public static final DeferredItem<BlockItem> SURVEY_SCANNER_ITEM = Wmd.ITEMS.registerSimpleBlockItem("survey_scanner", SURVEY_SCANNER);
@@ -199,6 +472,14 @@ public final class AirBlocks {
     public static final DeferredItem<BlockItem> GANTRY_RAIL_ITEM = Wmd.ITEMS.registerSimpleBlockItem("gantry_rail", GANTRY_RAIL);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GantryRailBlockEntity>> GANTRY_RAIL_BE =
             Wmd.BLOCK_ENTITY_TYPES.register("gantry_rail", () -> BlockEntityType.Builder.of(GantryRailBlockEntity::new, GANTRY_RAIL.get()).build(null));
+
+    public static final DeferredBlock<JetConsoleBlock> JET_CONSOLE = Wmd.BLOCKS.registerBlock("jet_console", JetConsoleBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(4.0F, 10.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).noOcclusion());
+    public static final DeferredItem<BlockItem> JET_CONSOLE_ITEM = Wmd.ITEMS.registerSimpleBlockItem("jet_console", JET_CONSOLE);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<JetConsoleBlockEntity>> JET_CONSOLE_BE =
+            Wmd.BLOCK_ENTITY_TYPES.register("jet_console", () -> BlockEntityType.Builder.<JetConsoleBlockEntity>of(JetConsoleBlockEntity::new, JET_CONSOLE.get()).build(null));
+    public static final DeferredHolder<net.minecraft.world.inventory.MenuType<?>, net.minecraft.world.inventory.MenuType<JetConsoleMenu>> JET_CONSOLE_MENU =
+            Wmd.MENU_TYPES.register("jet_console", () -> net.neoforged.neoforge.common.extensions.IMenuTypeExtension.create(JetConsoleMenu::new));
     public static final DeferredBlock<GantryCabinetBlock> GANTRY_CABINET = Wmd.BLOCKS.registerBlock("gantry_cabinet", GantryCabinetBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5.0F, 12.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).noOcclusion());
     public static final DeferredItem<BlockItem> GANTRY_CABINET_ITEM = Wmd.ITEMS.registerSimpleBlockItem("gantry_cabinet", GANTRY_CABINET);
@@ -372,8 +653,19 @@ public final class AirBlocks {
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AIR_SEARCH_RADAR_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, SAM_SITE_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, POWER_CORE_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, MOD_BELLY_HULL_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, MOD_BAY_MID_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, MOD_BELLY_HULL_BE.get(), (be, side) -> be.fluidPort(be.getBlockPos(), side));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, MOD_BAY_MID_BE.get(), (be, side) -> be.fluidPort(be.getBlockPos(), side));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, MOD_VTOL_MID_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, MOD_VTOL_MID_BE.get(), (be, side) -> be.fluidPort(be.getBlockPos(), side));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, MOD_MID_AWACS_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, MOD_MID_AWACS_BE.get(), (be, side) -> be.fluidPort(be.getBlockPos(), side));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, MOD_MID_SHIELD_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, MOD_MID_SHIELD_BE.get(), (be, side) -> be.fluidPort(be.getBlockPos(), side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ARRESTING_WIRE_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, CATAPULT_TRACK_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AIR_BRAKE_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, DECK_LIFT_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, POWER_CORE_BE.get(), (be, side) -> be.fluidPort(be.getBlockPos(), side));
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, SHIP_TURBINE_BE.get(), (be, side) -> Grid.gridOnly(be.energyPort(be.getBlockPos(), side)));
@@ -434,6 +726,7 @@ public final class AirBlocks {
         output.accept(AAM_RADAR.get());
         output.accept(AAM_ARM.get());
         output.accept(AAM_AGM.get());
+        output.accept(AAM_AGM_FF.get());
         output.accept(AAM_METEOR.get());
         output.accept(AAM_HEAVY.get());
         output.accept(RADAR_SEEKER.get());
@@ -458,9 +751,17 @@ public final class AirBlocks {
         output.accept(FLIGHT_CHECK_TABLET.get());
         output.accept(LIFT_FAN_ITEM.get());
         output.accept(DRAG_CHUTE_ITEM.get());
+        output.accept(AIR_BRAKE_ITEM.get());
+        output.accept(SPRAY_GUN.get());
+        output.accept(DECAL_APPLICATOR.get());
+
+        output.accept(INTERNAL_CANNON_ITEM.get());
+        output.accept(ROTARY_BAY_ITEM.get());
+        output.accept(CREW_STATION_ITEM.get());
         output.accept(SURVEY_SCANNER_ITEM.get());
         output.accept(GANTRY_RAIL_ITEM.get());
         output.accept(GANTRY_CABINET_ITEM.get());
+        output.accept(JET_CONSOLE_ITEM.get());
         output.accept(HELI_ROTOR_ITEM.get());
         output.accept(HELI_TAIL_ITEM.get());
         output.accept(HELI_TURBOSHAFT_ITEM.get());

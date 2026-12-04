@@ -18,16 +18,22 @@ final class JetHud {
 
     static final int GREEN = 0xFF58F08A, GREEN_DIM = 0x9958F08A, AMBER = 0xFFF2C08A, RED = 0xFFFF6A5A;
 
+    static final int RWR_SIZE = 72, RWR_TOP = RWR_SIZE + 10;
+
     private static final float PX_DEG = 3.2F;
 
     static void render(GuiGraphics g, Font font, CockpitHudPayload d, List<RwrPayload.Line> rwr, boolean minimal, float thr, boolean ab, float eject,
                        float slide, float hints, float pt) {
         int w = g.guiWidth(), h = g.guiHeight(), cx = w / 2, cy = h / 2;
         boolean power = d.has(CockpitHudPayload.F_POWER);
-        throttle(g, font, 6, h - 60 - Math.round((1.0F - WmdUi.easeOut(slide)) * 70), d, thr, ab, power);
+        boolean pod = ClientPodCam.active();
+        if (!pod) throttle(g, font, 6, h - 60 - Math.round((1.0F - WmdUi.easeOut(slide)) * 70), d, thr, ab, power);
         if (eject > 0.0F) ejectBar(g, font, cx, h - 96, eject);
-        if (hints > 0.0F) hints(g, font, cx, h - 38, hints);
+        if (hints > 0.0F && !pod) hints(g, font, cx, h - 38, hints);
         if (!power) return;
+        CcrpPayload bc = ClientCcrp.current(d.cockpit());
+        if (bc != null) ccrp(g, font, w, h, bc, ClientPodCam.active());
+        if (pod) { podCues(g, font, w, h, d, rwr); return; }
         ladder(g, font, cx, cy, d.pitch(), d.roll(), minimal);
         if (!minimal) {
             ShipHud.tape(g, font, cx, 4 - Math.round((1.0F - WmdUi.easeOut(slide)) * 30), (d.heading() % 360 + 360) % 360);
@@ -41,9 +47,10 @@ final class JetHud {
             String vs = String.format("%+.0f", d.vy());
             g.drawString(font, vs, cx - 92 - font.width(vs), cy + 12, GREEN_DIM, false);
             stations(g, font, cx, h - 22, d);
-            rwrScope(g, font, w - 78, h - 82, rwr, d.heading());
+            rwrScope(g, font, w - RWR_SIZE - 6, h - RWR_TOP, rwr, d.heading());
         }
         if (d.locked()) lockBox(g, font, w, h, new Vec3(d.lx(), d.ly(), d.lz()), d.lockDist(), d.has(CockpitHudPayload.F_LOCKJAM), d.has(CockpitHudPayload.F_DATALINK));
+        if (power && !ClientPodCam.active()) awacsPlayers(g, font, w, h, ClientAwacs.contacts());
         if (d.lasing() && !ClientPodCam.active()) podBox(g, font, w, h, new Vec3(d.px(), d.py(), d.pz()));
         if (d.bombAim() && !ClientPodCam.active()) {
             if (d.stnKind() == AirStores.GUN) gunAim(g, font, w, h, new Vec3(d.ix(), d.iy(), d.iz()), d);
@@ -67,6 +74,56 @@ final class JetHud {
             Component pu = Component.translatable("hud.wmd.jet.pull_up");
             g.drawString(font, pu, cx - font.width(pu) / 2, cy + 34, RED, false);
         }
+    }
+
+    private static void podCues(GuiGraphics g, Font font, int w, int h, CockpitHudPayload d, List<RwrPayload.Line> rwr) {
+        int cx = w / 2, cy = h / 2;
+        float hdg = (d.heading() % 360 + 360) % 360;
+        g.drawString(font, Component.translatable("hud.wmd.podcam.spd", Math.round(d.speed())), 30, 29, GREEN, false);
+        g.drawString(font, Component.translatable("hud.wmd.podcam.alt", Math.round(d.alt())), 30, 39, GREEN, false);
+        g.drawString(font, Component.translatable("hud.wmd.podcam.agl", Math.round(d.agl())), 30, 49, d.agl() < 20.0F ? AMBER : GREEN_DIM, false);
+        g.drawString(font, Component.translatable("hud.wmd.podcam.hdg", Math.round(hdg) % 360), 30, 59, GREEN_DIM, false);
+        ApHudPayload ap = ClientAutopilotBridge.flying(d.cockpit()) ? ClientAutopilotBridge.hud(d.cockpit()) : null;
+        Component who = Component.translatable(ap == null ? "hud.wmd.podcam.ap_manual" : ap.mode() == Autopilot.HOLD ? "hud.wmd.podcam.ap_hold"
+                : ap.mode() == Autopilot.ORBIT ? "hud.wmd.podcam.ap_orbit" : "hud.wmd.podcam.ap_other");
+        g.drawString(font, who, w - 30 - font.width(who), 29, ap == null ? AMBER : GREEN, false);
+        Vec3 t = d.lasing() ? new Vec3(d.px(), d.py(), d.pz()) : ClientPodCam.target();
+        var me = net.minecraft.client.Minecraft.getInstance().player;
+        if (t != null && me != null) {
+            double dx = t.x - me.getX(), dz = t.z - me.getZ();
+            double rel = Mth.wrapDegrees(Math.toDegrees(Math.atan2(dx, -dz)) - hdg);
+            long far = Math.round(Math.hypot(dx, dz));
+            Component line = Math.abs(rel) <= 10.0 ? Component.translatable("hud.wmd.podcam.tgt_ahead", far)
+                    : Math.abs(rel) >= 160.0 ? Component.translatable("hud.wmd.podcam.tgt_behind", far)
+                    : Component.translatable(rel > 0 ? "hud.wmd.podcam.tgt_right" : "hud.wmd.podcam.tgt_left", Math.round(Math.abs(rel)), far);
+            g.drawString(font, line, cx - font.width(line) / 2, 29, GREEN, false);
+        }
+        if (ClientPodCam.atLimit() && WmdUi.pulse(1.0F) > 0.35F) {
+            Component lim = Component.translatable("hud.wmd.podcam.limit");
+            g.drawString(font, lim, cx - font.width(lim) / 2, cy + 56, AMBER, false);
+        }
+        if (ClientCockpit.pullUp(d) && WmdUi.pulse(0.5F) > 0.4F) {
+            Component pu = Component.translatable("hud.wmd.jet.pull_up");
+            g.drawString(font, pu, cx - font.width(pu) / 2, cy + 34, RED, false);
+        }
+        rwrScope(g, font, 6, h - 34 - RWR_SIZE, rwr, d.heading());
+        attitude(g, 6 + RWR_SIZE + 6, h - 34 - 44, d.pitch(), d.roll());
+    }
+
+    private static void attitude(GuiGraphics g, int x, int y, float pitch, float roll) {
+        g.fill(x, y, x + 56, y + 44, 0xA0101418);
+        g.enableScissor(x + 1, y + 1, x + 55, y + 43);
+        g.pose().pushPose();
+        g.pose().translate(x + 28.0F, y + 22.0F, 0.0F);
+        g.pose().mulPose(Axis.ZP.rotationDegrees(-roll));
+        int hy = Math.round(Mth.clamp(pitch, -40.0F, 40.0F) * 0.5F);
+        g.fill(-48, hy + 1, 48, 48, 0x806B4A2A);
+        g.fill(-48, hy, 48, hy + 1, GREEN);
+        g.pose().popPose();
+        g.disableScissor();
+        g.fill(x + 14, y + 22, x + 23, y + 23, AMBER);
+        g.fill(x + 33, y + 22, x + 42, y + 23, AMBER);
+        g.fill(x + 27, y + 21, x + 29, y + 24, AMBER);
     }
 
     private static void ladder(GuiGraphics g, Font font, int cx, int cy, float pitch, float roll, boolean minimal) {
@@ -161,6 +218,39 @@ final class JetHud {
         for (int k = 0; k < 4; k++) g.fill(ex - k, ey - k, ex + k + 1, ey + k + 1, blink ? GREEN : GREEN_DIM);
     }
 
+    private static void awacsPlayers(GuiGraphics g, Font font, int w, int h, List<AwacsContactsPayload.Contact> list) {
+        if (list.isEmpty()) return;
+        int cyan = 0xFF4CE8FF, cyanDim = 0xAA32B0CC;
+        Minecraft mc = Minecraft.getInstance();
+        Camera cam = mc.gameRenderer.getMainCamera();
+        Vec3 camPos = cam.getPosition();
+        org.joml.Vector3f lf = cam.getLookVector(), uv = cam.getUpVector(), lv = cam.getLeftVector();
+        Vec3 f = new Vec3(lf.x(), lf.y(), lf.z()), up = new Vec3(uv.x(), uv.y(), uv.z()), left = new Vec3(lv.x(), lv.y(), lv.z());
+        double th = Math.tan(Math.toRadians(mc.options.fov().get()) * 0.5), hh = h * 0.5;
+        g.drawString(font, Component.translatable("hud.wmd.jet.awacs", list.size()), 8, 8, cyan, false);
+        int rowY = 19;
+        for (int i = 0; i < list.size(); i++) {
+            AwacsContactsPayload.Contact c = list.get(i);
+            if (i < 6) {
+                g.drawString(font, c.name() + " " + Math.round(c.dist()) + "m", 10, rowY, cyanDim, false);
+                rowY += 9;
+            }
+            Vec3 v = new Vec3(c.x(), c.y(), c.z()).subtract(camPos);
+            double z = v.dot(f);
+            if (z <= 0.5) continue;
+            int sx = (int) Math.round(w * 0.5 - v.dot(left) / z / th * hh), sy = (int) Math.round(hh - v.dot(up) / z / th * hh);
+            if (sx <= 8 || sx >= w - 8 || sy <= 8 || sy >= h - 8) continue;
+            for (int d = 0; d <= 5; d++) {
+                int s = 5 - d;
+                g.fill(sx - s, sy - d, sx - s + 1, sy - d + 1, cyan);
+                g.fill(sx + s, sy - d, sx + s + 1, sy - d + 1, cyan);
+                g.fill(sx - s, sy + d, sx - s + 1, sy + d + 1, cyan);
+                g.fill(sx + s, sy + d, sx + s + 1, sy + d + 1, cyan);
+            }
+            g.drawString(font, c.name() + " " + Math.round(c.dist()) + "m", sx + 7, sy - 4, cyan, false);
+        }
+    }
+
     private static void gear(GuiGraphics g, Font font, int x, int y, int st) {
         if (st < 0) return;
         int s = st % 10;
@@ -217,6 +307,36 @@ final class JetHud {
         g.fill(sx - 1, sy - 1, sx + 1, sy + 1, col);
         Component lbl = Component.translatable("hud.wmd.jet.arm_cue", dist);
         g.drawString(font, lbl, sx - font.width(lbl) / 2, sy + r + 3, edge ? GREEN_DIM : col, false);
+    }
+
+    private static void ccrp(GuiGraphics g, Font font, int w, int h, CcrpPayload c, boolean pod) {
+        boolean onTrack = Math.abs(c.cross()) <= Balance.CCRP_CROSS, now = onTrack && c.along() <= 0.0F;
+        int col = now ? GREEN : onTrack ? GREEN_DIM : AMBER;
+        int[] t = pod ? null : screen(w, h, new Vec3(c.x(), c.y(), c.z()));
+        if (t != null && t[0] > 8 && t[0] < w - 8 && t[1] > 8 && t[1] < h - 8) {
+            for (int i = 0; i <= 6; i++) {
+                g.fill(t[0] - 6 + i, t[1] - i, t[0] - 5 + i, t[1] - i + 1, col);
+                g.fill(t[0] + 6 - i, t[1] - i, t[0] + 7 - i, t[1] - i + 1, col);
+                g.fill(t[0] - 6 + i, t[1] + i, t[0] - 5 + i, t[1] + i + 1, col);
+                g.fill(t[0] + 6 - i, t[1] + i, t[0] + 7 - i, t[1] + i + 1, col);
+            }
+        }
+        double off = Math.toDegrees(Math.atan2(c.cross(), Math.max(30.0, c.reach())));
+        int sx = w / 2 + (int) Math.round(Mth.clamp(off * 6.0, -90.0, 90.0));
+        int ty = pod ? h - 66 : h / 2 + 42;
+        if (pod) {
+            g.fill(w / 2 - 90, h - 74, w / 2 + 91, h - 73, GREEN_DIM);
+            g.fill(w / 2, h - 77, w / 2 + 1, h - 70, GREEN_DIM);
+            g.fill(sx - 1, h - 80, sx + 2, h - 68, col);
+        } else {
+            g.fill(sx, h / 2 - 34, sx + 1, h / 2 - 8, col);
+            g.fill(sx, h / 2 + 8, sx + 1, h / 2 + 34, col);
+        }
+        Component head = Component.translatable("hud.wmd.jet.ccrp", Component.translatable("hud.wmd.jet.ccrp_src." + c.source().toLowerCase(java.util.Locale.ROOT)),
+                Math.max(0, Math.round(c.along())), String.format(java.util.Locale.ROOT, "%.1f", Math.max(0.0F, c.secs())));
+        g.drawString(font, head, w / 2 - font.width(head) / 2, ty, col, false);
+        Component cue = Component.translatable(now ? "hud.wmd.jet.ccrp_release" : onTrack ? "hud.wmd.jet.ccrp_hold" : c.cross() > 0.0F ? "hud.wmd.jet.ccrp_right" : "hud.wmd.jet.ccrp_left");
+        g.drawString(font, cue, w / 2 - font.width(cue) / 2, ty + 10, col, false);
     }
 
     private static void bombAim(GuiGraphics g, Font font, int w, int h, Vec3 target) {
@@ -371,7 +491,7 @@ final class JetHud {
     }
 
     private static void rwrScope(GuiGraphics g, Font font, int x, int y, List<RwrPayload.Line> lines, float heading) {
-        int s = 72, c = s / 2, r = 28;
+        int s = RWR_SIZE, c = s / 2, r = 28;
         WmdUi.panel(g, x, y, s, s);
         for (int k = 0; k < 48; k++) {
             double a = Math.PI * 2 * k / 48.0;
@@ -392,7 +512,7 @@ final class JetHud {
     }
 
     private static void throttle(GuiGraphics g, Font font, int x, int y, CockpitHudPayload d, float thr, boolean ab, boolean power) {
-        int pw = 112, ph = 54, ix = x + 7, iw = pw - 14;
+        int pw = 138, ph = 54, ix = x + 7, iw = pw - 14;
         WmdUi.panel(g, x, y, pw, ph);
         g.drawString(font, Component.translatable("hud.wmd.jet.throttle"), ix, y + 7, WmdUi.TEXT, false);
         Component chip; int kind; boolean pulse = false;
@@ -401,7 +521,7 @@ final class JetHud {
         else if (d.seat() == 1) { chip = Component.translatable("hud.wmd.jet.wso"); kind = WmdUi.K_INFO; }
         else if (d.has(CockpitHudPayload.F_CONTROL)) { chip = Component.translatable("hud.wmd.helm.in_control"); kind = WmdUi.K_INFO; }
         else { chip = Component.translatable("hud.wmd.helm.standby"); kind = WmdUi.K_IDLE; }
-        WmdUi.chipRight(g, font, x + pw - 6, y + 5, chip, kind, pulse, 66);
+        WmdUi.chipRight(g, font, x + pw - 6, y + 5, chip, kind, pulse, 76);
         WmdUi.divider(g, ix, y + 18, iw);
         float f = d.seat() == 0 ? thr : d.throttle();
         boolean a = d.seat() == 0 ? ab : d.has(CockpitHudPayload.F_AB);

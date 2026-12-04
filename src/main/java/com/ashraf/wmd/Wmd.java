@@ -2641,6 +2641,13 @@ public class Wmd {
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToServer(SetTargetPayload.TYPE, SetTargetPayload.STREAM_CODEC, SetTargetPayload::handle);
+        registrar.playToServer(SprayGunPayload.TYPE, SprayGunPayload.STREAM_CODEC, SprayGunPayload::handle);
+        registrar.playToServer(StickerPayloads.Upload.TYPE, StickerPayloads.Upload.STREAM_CODEC, StickerPayloads.Upload::handle);
+        registrar.playToServer(StickerPayloads.Delete.TYPE, StickerPayloads.Delete.STREAM_CODEC, StickerPayloads.Delete::handle);
+        registrar.playToServer(StickerPayloads.Request.TYPE, StickerPayloads.Request.STREAM_CODEC, StickerPayloads.Request::handle);
+        registrar.playToServer(StickerPayloads.Config.TYPE, StickerPayloads.Config.STREAM_CODEC, StickerPayloads.Config::handle);
+        registrar.playToClient(StickerPayloads.Data.TYPE, StickerPayloads.Data.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientStickers.onData(p)));
+        registrar.playToClient(StickerPayloads.ListSync.TYPE, StickerPayloads.ListSync.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientStickers.onList(p)));
         registrar.playToServer(SetDecoyPayload.TYPE, SetDecoyPayload.STREAM_CODEC, SetDecoyPayload::handle);
         registrar.playToServer(BombTargetPayload.TYPE, BombTargetPayload.STREAM_CODEC, BombTargetPayload::handle);
         registrar.playToServer(BombSightKeyPayload.TYPE, BombSightKeyPayload.STREAM_CODEC, BombSightKeyPayload::handle);
@@ -2667,10 +2674,14 @@ public class Wmd {
         registrar.playToServer(HelmInputPayload.TYPE, HelmInputPayload.STREAM_CODEC, HelmInputPayload::handle);
         registrar.playToClient(HelmHudPayload.TYPE, HelmHudPayload.STREAM_CODEC, HelmHudPayload::handle);
         registrar.playToServer(CockpitInputPayload.TYPE, CockpitInputPayload.STREAM_CODEC, CockpitInputPayload::handle);
+        registrar.playToClient(CcrpPayload.TYPE, CcrpPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCcrp.receive(p)));
+        registrar.playToServer(CcrpSetPayload.TYPE, CcrpSetPayload.STREAM_CODEC, CcrpSetPayload::handle);
         registrar.playToClient(CockpitHudPayload.TYPE, CockpitHudPayload.STREAM_CODEC, CockpitHudPayload::handle);
         registrar.playToClient(ApHudPayload.TYPE, ApHudPayload.STREAM_CODEC, ApHudPayload::handle);
         registrar.playToServer(ApPayloads.Ask.TYPE, ApPayloads.Ask.STREAM_CODEC, ApPayloads::handleAsk);
         registrar.playToClient(ApPayloads.State.TYPE, ApPayloads.State.STREAM_CODEC, ApPayloads::handleState);
+        registrar.playToServer(IntelPayloads.Ask.TYPE, IntelPayloads.Ask.STREAM_CODEC, IntelPayloads::handleAsk);
+        registrar.playToClient(IntelPayloads.Rows.TYPE, IntelPayloads.Rows.STREAM_CODEC, IntelPayloads::handleRows);
         registrar.playToClient(FlightCheckPayload.Show.TYPE, FlightCheckPayload.Show.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> FlightCheckScreen.show(p.tag())));
         registrar.playToServer(FlightCheckPayload.Ask.TYPE, FlightCheckPayload.Ask.STREAM_CODEC, FlightCheckPayload.Ask::handle);
         registrar.playToClient(AirframePayload.Show.TYPE, AirframePayload.Show.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> AirframeScreen.show(p.tag())));
@@ -2678,6 +2689,7 @@ public class Wmd {
         registrar.playToClient(LoadoutPayload.Show.TYPE, LoadoutPayload.Show.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> LoadoutScreen.show(p.tag())));
         registrar.playToServer(LoadoutPayload.Act.TYPE, LoadoutPayload.Act.STREAM_CODEC, LoadoutPayload.Act::handle);
         registrar.playToClient(RwrPayload.TYPE, RwrPayload.STREAM_CODEC, RwrPayload::handle);
+        registrar.playToClient(AwacsContactsPayload.TYPE, AwacsContactsPayload.STREAM_CODEC, AwacsContactsPayload::handle);
         registrar.playToClient(SmokePayload.TYPE, SmokePayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> SmokePayload.onReceive(p)));
         registrar.playToClient(DomeMarkersPayload.TYPE, DomeMarkersPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> DomeMarkersPayload.onReceive(p)));
         registrar.playToClient(ArtShellsPayload.TYPE, ArtShellsPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ArtilleryView.onShells(p)));
@@ -2702,6 +2714,7 @@ public class Wmd {
         registrar.playToServer(CctvPayloads.MarkTarget.TYPE, CctvPayloads.MarkTarget.STREAM_CODEC, CctvPayloads::handleMark);
         registrar.playToServer(SecurityActionPayload.TYPE, SecurityActionPayload.STREAM_CODEC, SecurityActionPayload::handle);
         registrar.playToServer(AccessTerminalPayloads.Act.TYPE, AccessTerminalPayloads.Act.STREAM_CODEC, AccessTerminalPayloads::handle);
+        registrar.playToServer(AirRadarMarkPayload.TYPE, AirRadarMarkPayload.STREAM_CODEC, AirRadarMarkPayload::handle);
         registrar.playToServer(UplinkPayload.TYPE, UplinkPayload.STREAM_CODEC, UplinkPayload::handle);
         registrar.playToServer(CcBPayload.TYPE, CcBPayload.STREAM_CODEC, CcBPayload::handle);
         registrar.playToServer(TripodAimPayload.TYPE, TripodAimPayload.STREAM_CODEC, TripodAimPayload::handle);
@@ -2750,6 +2763,8 @@ public class Wmd {
         registrar.playToClient(AamDecoyPayload.TYPE, AamDecoyPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientAam.decoy(p)));
         registrar.playToClient(AamBurstPayload.TYPE, AamBurstPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientAam.burst(p)));
         registrar.playToClient(AirRocketPayload.TYPE, AirRocketPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientAirRockets.update(p)));
+        registrar.playToClient(FarJetPayload.TYPE, FarJetPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientFarJets.receive(p)));
+        registrar.playToClient(FarCraftPayload.TYPE, FarCraftPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientFarJets.receiveCraft(p)));
         registrar.playToClient(PalletFarPayload.TYPE, PalletFarPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientPallets.update(p)));
         registrar.playToClient(InterceptSteerPayload.TYPE, InterceptSteerPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientIntercepts.steer(p)));
         registrar.playToClient(InterceptFxPayload.TYPE, InterceptFxPayload.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientIntercepts.fx(p)));

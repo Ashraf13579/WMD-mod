@@ -102,11 +102,48 @@ public class AirSearchRadarScreen extends MachineScreen implements WmdUi.Kit {
             int ry = y + ROW_Y + 4 + i * ROW_H;
             int d = (int) Math.round(Math.hypot(c.getInt("x"), c.getInt("z")));
             String n = c.getString("n");
-            Component rel = Component.translatable(P + "rel" + c.getInt("r"));
+            Component rel = Component.translatable(P + "rel" + c.getInt("r") + (c.getInt("k") > 0 ? "m" : ""));
             WmdUi.led(g, x + 7, ry, c.getInt("r") == ShipFaction.Relation.HOSTILE.code() ? WmdUi.K_BAD : c.getInt("r") == ShipFaction.Relation.FRIENDLY.code() ? WmdUi.K_GOOD : WmdUi.K_WARN, false);
             WmdUi.drawFit(g, font, Component.translatable(P + "row", rel, n.isEmpty() ? "?" : n, String.format("%,d", d), c.getInt("y"), c.getInt("s")), x + 15, ry, PW - 22,
                     i == 0 ? TEXT : GREY);
         }
+    }
+
+    private int rowAt(double mx, double my) {
+        int x = px(), y = py();
+        if (mx < x + 4 || mx > x + PW - 4) return -1;
+        int i = (int) Math.floor((my - (y + ROW_Y + 4 - 1)) / ROW_H);
+        return i >= 0 && i < 4 ? i : -1;
+    }
+
+    private java.util.List<CompoundTag> contactRows() {
+        java.util.List<CompoundTag> rows = new java.util.ArrayList<>();
+        AirSearchRadarBlockEntity r = radar();
+        if (r != null) for (CompoundTag c : r.contacts()) if (!c.getBoolean("m") && !c.getBoolean("p") && c.hasUUID("id")) rows.add(c);
+        return rows;
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        AirSearchRadarBlockEntity r = radar();
+        int i = r == null || button != 0 ? -1 : rowAt(mx, my);
+        java.util.List<CompoundTag> rows = i < 0 ? java.util.List.of() : contactRows();
+        if (i >= 0 && i < rows.size()) {
+            CompoundTag c = rows.get(i);
+            int next = (c.getInt("k") + 1) % 3;
+            PacketDistributor.sendToServer(new AirRadarMarkPayload(r.getBlockPos(), c.getUUID("id"), next));
+            c.putInt("k", next);
+            c.putInt("r", next == 1 ? ShipFaction.Relation.HOSTILE.code() : next == 2 ? ShipFaction.Relation.FRIENDLY.code() : c.getInt("r"));
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
+        int i = rowAt(mouseX, mouseY);
+        if (i >= 0 && i < contactRows().size()) g.renderTooltip(font, Component.translatable(P + "mark_hint"), mouseX, mouseY);
     }
 
     private static int colour(int code) {

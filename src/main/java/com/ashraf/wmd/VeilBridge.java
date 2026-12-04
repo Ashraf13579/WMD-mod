@@ -69,6 +69,31 @@ public final class VeilBridge {
         return shaderPack;
     }
 
+    private static java.lang.reflect.Method irisPackName;
+    private static boolean packNameLooked;
+    private static String packName = "";
+    private static long packNameAt = Long.MIN_VALUE / 2;
+
+    static boolean packNameHas(String fragment) {
+        if (!shaderPackOn()) return false;
+        long t = now();
+        if (t < packNameAt || t - packNameAt >= 20) {
+            packNameAt = t;
+            try {
+                if (!packNameLooked) {
+                    packNameLooked = true;
+                    irisPackName = Class.forName("net.irisshaders.iris.Iris").getMethod("getCurrentPackName");
+                }
+                Object n = irisPackName != null ? irisPackName.invoke(null) : null;
+                packName = n == null ? "" : n.toString().toLowerCase(java.util.Locale.ROOT);
+            } catch (Throwable e) {
+                irisPackName = null;
+                packName = "";
+            }
+        }
+        return packName.contains(fragment.toLowerCase(java.util.Locale.ROOT));
+    }
+
     private static long now() {
         var level = Minecraft.getInstance().level;
         return level == null ? 0L : level.getGameTime();

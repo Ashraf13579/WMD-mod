@@ -4902,6 +4902,33 @@
       }
     ]
   },
+  "gun_25mm_burst": {
+    "subtitle": "subtitles.wmd.gun_25mm_burst",
+    "sounds": [
+      {
+        "name": "wmd:gun_25mm_burst",
+        "stream": false
+      }
+    ]
+  },
+  "gun_30mm_burst": {
+    "subtitle": "subtitles.wmd.gun_30mm_burst",
+    "sounds": [
+      {
+        "name": "wmd:gun_30mm_burst",
+        "stream": false
+      }
+    ]
+  },
+  "gun_gau8_burst": {
+    "subtitle": "subtitles.wmd.gun_gau8_burst",
+    "sounds": [
+      {
+        "name": "wmd:gun_gau8_burst",
+        "stream": false
+      }
+    ]
+  },
   "gpod_reload": {
     "subtitle": "subtitles.wmd.gpod_reload",
     "sounds": [
@@ -6466,6 +6493,42 @@
     "sounds": [
       {
         "name": "wmd:tesla_buzz_loop",
+        "stream": false
+      }
+    ]
+  },
+  "modjet_hull_damage": {
+    "subtitle": "subtitles.wmd.modjet_hull_damage",
+    "sounds": [
+      {
+        "name": "wmd:modjet_hull_damage",
+        "stream": false
+      }
+    ]
+  },
+  "modjet_shear_tear": {
+    "subtitle": "subtitles.wmd.modjet_shear_tear",
+    "sounds": [
+      {
+        "name": "wmd:modjet_shear_tear",
+        "stream": false
+      }
+    ]
+  },
+  "modjet_pilot_caution": {
+    "subtitle": "subtitles.wmd.modjet_pilot_caution",
+    "sounds": [
+      {
+        "name": "wmd:modjet_pilot_caution",
+        "stream": false
+      }
+    ]
+  },
+  "modjet_breakup": {
+    "subtitle": "subtitles.wmd.modjet_breakup",
+    "sounds": [
+      {
+        "name": "wmd:modjet_breakup",
         "stream": false
       }
     ]

@@ -101,7 +101,7 @@ public final class MeshModel {
 
     public boolean drawCached(String bone, PoseStack.Pose pose, int light, int overlay) {
         if (ghostAlpha > 0) return false;
-        if (!gpu || !inLevel) return false;
+        if (!gpu || !inLevel || pose.pose().determinant() < 0.0F) return false;
         Map<String, List<Part>> p = load();
         if (p == null) return false;
         List<Part> list = p.get(bone);
@@ -190,20 +190,26 @@ public final class MeshModel {
         if (ghostAlpha > 0) { cr = cr * ((ghostRgb >> 16) & 255) / 255; cg = cg * ((ghostRgb >> 8) & 255) / 255; cb = cb * (ghostRgb & 255) / 255; ca = ghostAlpha; }
         long t0 = RenderDebug.stats ? System.nanoTime() : 0L;
         float[] v = part.v();
+        boolean flip = pose.pose().determinant() < 0.0F;
         if (!fast) {
-            for (int i = 0; i < count * 32; i += 8) {
-                vc.addVertex(pose, v[i], v[i + 1], v[i + 2]).setColor(cr, cg, cb, ca).setUv(v[i + 3], v[i + 4]).setOverlay(overlay).setLight(light).setNormal(pose, v[i + 5], v[i + 6], v[i + 7]);
+            for (int q = 0; q < count; q++) {
+                int base = q * 32;
+                for (int k = 0; k < 4; k++) {
+                    int i = base + (flip ? 3 - k : k) * 8;
+                    vc.addVertex(pose, v[i], v[i + 1], v[i + 2]).setColor(cr, cg, cb, ca).setUv(v[i + 3], v[i + 4]).setOverlay(overlay).setLight(light).setNormal(pose, v[i + 5], v[i + 6], v[i + 7]);
+                }
             }
         } else {
             Matrix4f m = pose.pose();
             Vector3f t = TMP;
             boolean[] flat = part.flat();
-            int i = 0;
             for (int q = 0; q < count; q++) {
+                int base = q * 32;
                 float nx = 0, ny = 0, nz = 0;
                 boolean f = flat[q];
-                if (f) { pose.transformNormal(v[i + 5], v[i + 6], v[i + 7], t); nx = t.x(); ny = t.y(); nz = t.z(); }
-                for (int k = 0; k < 4; k++, i += 8) {
+                if (f) { pose.transformNormal(v[base + 5], v[base + 6], v[base + 7], t); nx = t.x(); ny = t.y(); nz = t.z(); }
+                for (int k = 0; k < 4; k++) {
+                    int i = base + (flip ? 3 - k : k) * 8;
                     m.transformPosition(v[i], v[i + 1], v[i + 2], t);
                     vc.addVertex(t.x(), t.y(), t.z()).setColor(cr, cg, cb, ca).setUv(v[i + 3], v[i + 4]).setOverlay(overlay).setLight(light);
                     if (f) vc.setNormal(nx, ny, nz);
@@ -347,6 +353,49 @@ public final class MeshModel {
         }
     }
 
+    public boolean rayHit(String bone, Matrix4f m, Vector3f o, Vector3f d, float[] best) {
+        Map<String, List<Part>> p = load();
+        List<Part> parts = p == null ? null : p.get(bone);
+        if (parts == null) return false;
+        boolean hit = false;
+        Vector3f a = new Vector3f(), b = new Vector3f(), c = new Vector3f(), e = new Vector3f();
+        for (Part part : parts) {
+            if (part.kind() == 1) continue;
+            float[] v = part.v();
+            for (int q = 0; q < part.quads(); q++) {
+                int base = q * 32;
+                m.transformPosition(v[base], v[base + 1], v[base + 2], a);
+                m.transformPosition(v[base + 8], v[base + 9], v[base + 10], b);
+                m.transformPosition(v[base + 16], v[base + 17], v[base + 18], c);
+                m.transformPosition(v[base + 24], v[base + 25], v[base + 26], e);
+                if (tri(a, b, c, o, d, best)) hit = true;
+                if (tri(a, c, e, o, d, best)) hit = true;
+            }
+        }
+        return hit;
+    }
+
+    private static boolean tri(Vector3f a, Vector3f b, Vector3f c, Vector3f o, Vector3f d, float[] best) {
+        float e1x = b.x - a.x, e1y = b.y - a.y, e1z = b.z - a.z, e2x = c.x - a.x, e2y = c.y - a.y, e2z = c.z - a.z;
+        float px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x;
+        float det = e1x * px + e1y * py + e1z * pz;
+        if (Math.abs(det) < 1.0E-12F) return false;
+        float inv = 1.0F / det;
+        float tx = o.x - a.x, ty = o.y - a.y, tz = o.z - a.z;
+        float u = (tx * px + ty * py + tz * pz) * inv;
+        if (u < 0.0F || u > 1.0F) return false;
+        float qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+        float w = (d.x * qx + d.y * qy + d.z * qz) * inv;
+        if (w < 0.0F || u + w > 1.0F) return false;
+        float t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+        if (t <= 1.0E-4F || t >= best[0]) return false;
+        best[0] = t;
+        best[1] = e1y * e2z - e1z * e2y;
+        best[2] = e1z * e2x - e1x * e2z;
+        best[3] = e1x * e2y - e1y * e2x;
+        return true;
+    }
+
     public boolean has(String bone) {
         Map<String, List<Part>> p = load();
         return p != null && p.containsKey(bone);
@@ -453,6 +502,25 @@ public final class MeshModel {
         }
     }
 
+    public void drawColored(String bone, PoseStack.Pose pose, MultiBufferSource buffers, int light, int overlay, int tr, int tg, int tb) {
+        if (ghostAlpha > 0) { draw(bone, pose, buffers, light, overlay); return; }
+        boolean dark = darkFor(pose);
+        Map<String, List<Part>> p = load();
+        if (p == null) return;
+        List<Part> list = p.get(bone);
+        if (list == null) return;
+        VertexConsumer vc = null;
+        int cur = -1;
+        for (Part part : list) {
+            if (hidden(pose, part)) continue;
+            if (vc == null || part.atlas() != cur) { cur = part.atlas(); vc = buffers.getBuffer(type(cur, false)); }
+            boolean g = part.glow();
+            int l = g && !dark ? LightTexture.FULL_BRIGHT : light;
+            int cr = g ? 255 : tr, cg = g ? 255 : tg, cb = g ? 255 : tb;
+            emit(vc, pose, part, (noLod ? part.quads() : lodCount(pose, part)), cr, cg, cb, 255, overlay, l);
+        }
+    }
+
     public void drawGlass(String bone, PoseStack.Pose pose, MultiBufferSource buffers, int light, int overlay, int alpha) {
         Map<String, List<Part>> p = load();
         if (p == null) return;
@@ -526,6 +594,16 @@ public final class MeshModel {
     }
 
     public void draw(String bone, PoseStack.Pose pose, MultiBufferSource buffers, int light, int overlay) { draw(bone, pose, buffers, light, overlay, null); }
+
+    public boolean drawAll(PoseStack.Pose pose, MultiBufferSource buffers, int light, int overlay, java.util.function.Predicate<String> skip) {
+        Map<String, List<Part>> p = load();
+        if (p == null || p.isEmpty()) return false;
+        for (String bone : p.keySet()) {
+            if (skip != null && skip.test(bone)) continue;
+            draw(bone, pose, buffers, light, overlay, null);
+        }
+        return true;
+    }
 
     public void draw(String bone, PoseStack.Pose pose, MultiBufferSource buffers, int light, int overlay, java.util.function.Predicate<float[]> visible) {
         if (visible == null && drawCached(bone, pose, light, overlay)) return;

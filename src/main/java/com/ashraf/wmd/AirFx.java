@@ -42,7 +42,7 @@ final class AirFx {
                 double px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = p.getY() + 1.05;
                 double vx = Math.cos(a) * 0.35 * k, vz = Math.sin(a) * 0.35 * k;
                 if (water) lv.addParticle(WmdParticles.WATER_SPRAY.get(), px, py, pz, vx, 0.06 + 0.08 * k, vz);
-                else if (!st.getFluidState().isEmpty() || st.getRenderShape() != net.minecraft.world.level.block.RenderShape.MODEL) lv.addParticle(ParticleTypes.POOF, px, py, pz, vx, 0.02, vz);
+                else if (!st.getFluidState().isEmpty() || st.getRenderShape() != net.minecraft.world.level.block.RenderShape.MODEL) lv.addParticle(WmdParticles.COLLAPSE_DUST.get(), px, py, pz, vx, 0.02, vz);
                 else lv.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, st), px, py, pz, vx * 3.0, 0.15, vz * 3.0);
             }
             return;

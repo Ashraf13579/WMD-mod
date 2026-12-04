@@ -46,6 +46,31 @@ public abstract class MachineBlock extends BaseEntityBlock implements net.minecr
 
     protected abstract List<BlockPos> footprint();
 
+    protected List<BlockPos> footprint(BlockState state) { return footprint(); }
+
+    protected BlockState placementVariant(BlockPlaceContext context, Direction facing, Direction mount) { return defaultBlockState(); }
+
+    protected boolean moveFootprint(Level level, BlockPos pos, BlockState state, BlockState next) {
+        Direction facing = state.getValue(FACING), mount = Machines.mount(state);
+        java.util.Set<BlockPos> old = new java.util.HashSet<>(), now = new java.util.HashSet<>();
+        for (BlockPos l : footprint(state)) old.add(Machines.toWorld(pos, facing, mount, l.getX(), l.getY(), l.getZ()));
+        for (BlockPos l : footprint(next)) now.add(Machines.toWorld(pos, facing, mount, l.getX(), l.getY(), l.getZ()));
+        for (BlockPos p : now) if (!old.contains(p) && !(level.isInWorldBounds(p) && level.getBlockState(p).canBeReplaced())) return false;
+        removing = true;
+        try {
+            for (BlockPos p : old) if (!p.equals(pos) && !now.contains(p) && level.getBlockState(p).is(Wmd.MACHINE_PART.get()) && ownPart(level, p, pos)) level.removeBlock(p, false);
+        } finally {
+            removing = false;
+        }
+        level.setBlock(pos, next, 3);
+        for (BlockPos p : now) {
+            if (p.equals(pos) || old.contains(p)) continue;
+            level.setBlock(p, Waterlog.part(level, p), 3);
+            if (level.getBlockEntity(p) instanceof MachinePartBlockEntity be) be.setController(pos);
+        }
+        return true;
+    }
+
     public VoxelShape machineShape() { return SHAPE; }
 
     public VoxelShape machineShape(BlockPos local, Direction facing) {
@@ -153,7 +178,8 @@ public abstract class MachineBlock extends BaseEntityBlock implements net.minecr
         Direction mount = mf[0], facing = mf[1];
         BlockPos origin = context.getClickedPos();
         java.util.List<BlockPos> cells = new java.util.ArrayList<>();
-        for (BlockPos l : footprint()) {
+        BlockState variant = placementVariant(context, facing, mount);
+        for (BlockPos l : footprint(variant)) {
             BlockPos p = Machines.toWorld(origin, facing, mount, l.getX(), l.getY(), l.getZ());
             if (!context.getLevel().isInWorldBounds(p)) return null;
             if (!p.equals(origin) && !context.getLevel().getBlockState(p).canBeReplaced()) return null;
@@ -163,8 +189,8 @@ public abstract class MachineBlock extends BaseEntityBlock implements net.minecr
         net.minecraft.world.entity.Entity in = PlaceGuard.blocker(context.getLevel(), cells);
         if (in != null) { PlaceGuard.tell(context.getLevel(), context.getPlayer(), in); return null; }
         if (!ClaimGuard.mayPlace(context.getLevel(), context.getPlayer(), cells, origin)) return null;
-        BlockState st = hullPlug(BlockPos.ZERO) ? defaultBlockState().setValue(FACING, facing)
-                : Waterlog.placed(defaultBlockState().setValue(FACING, facing), context.getLevel(), origin);
+        BlockState st = hullPlug(BlockPos.ZERO) ? variant.setValue(FACING, facing)
+                : Waterlog.placed(variant.setValue(FACING, facing), context.getLevel(), origin);
         return st.hasProperty(MOUNT) ? st.setValue(MOUNT, mount) : st;
     }
 
@@ -172,7 +198,7 @@ public abstract class MachineBlock extends BaseEntityBlock implements net.minecr
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
         if (level.isClientSide) return;
         Direction facing = state.getValue(FACING), mount = Machines.mount(state);
-        for (BlockPos l : footprint()) {
+        for (BlockPos l : footprint(state)) {
             BlockPos p = Machines.toWorld(pos, facing, mount, l.getX(), l.getY(), l.getZ());
             if (p.equals(pos)) continue;
             level.setBlock(p, hullPlug(l) ? Wmd.MACHINE_PART.get().defaultBlockState() : Waterlog.part(level, p), 3);
@@ -189,7 +215,7 @@ public abstract class MachineBlock extends BaseEntityBlock implements net.minecr
             removing = true;
             try {
                 Direction facing = state.getValue(FACING), mount = Machines.mount(state);
-                for (BlockPos l : footprint()) {
+                for (BlockPos l : footprint(state)) {
                     BlockPos p = Machines.toWorld(pos, facing, mount, l.getX(), l.getY(), l.getZ());
 
                     if (!p.equals(pos) && level.getBlockState(p).is(Wmd.MACHINE_PART.get()) && ownPart(level, p, pos)) {

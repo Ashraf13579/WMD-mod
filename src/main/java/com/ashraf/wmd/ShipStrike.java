@@ -49,6 +49,7 @@ public final class ShipStrike {
     public static int blast(ServerLevel level, Vec3 pos, double radius, float power, UUID shooter) {
         if (level == null || pos == null || power <= 0.0F || !SableBridge.active()) return 0;
         AirEngineBlockEntity.blastAt(level, pos, radius, power);
+        ModWingBlockEntity.blastAt(level, pos, radius, power);
         long now = level.getGameTime();
         long[] u = USED.computeIfAbsent(level.dimension(), k -> new long[2]);
         if (u[0] != now) { u[0] = now; u[1] = 0; }

@@ -121,6 +121,17 @@ public class ActiveCloakBlockEntity extends ProcessUnitBlockEntity implements Ow
         return true;
     }
 
+    static boolean upOn(ServerLevel sl, UUID ship) {
+        Map<UUID, Set<Long>> m = ABOARD.get(sl.dimension());
+        Set<Long> at = m == null ? null : m.get(ship);
+        if (at == null) return false;
+        for (long p : at) {
+            BlockPos bp = BlockPos.of(p);
+            if (sl.isLoaded(bp) && sl.getBlockEntity(bp) instanceof ActiveCloakBlockEntity c && !c.isRemoved() && c.state == ST_UP) return true;
+        }
+        return false;
+    }
+
     public static int toggleAll(ServerLevel sl, UUID ship) {
         if (!AirGate.on() || sl == null || ship == null) return -1;
         Map<UUID, Set<Long>> m = ABOARD.get(sl.dimension());

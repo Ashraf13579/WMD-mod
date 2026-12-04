@@ -15,6 +15,8 @@ public final class WmdParticles {
 
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> LAUNCH_SMOKE = TYPES.register("launch_smoke", () -> new SimpleParticleType(true));
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> TRAIL_SMOKE = TYPES.register("trail_smoke", () -> new SimpleParticleType(true));
+
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> JET_SMOKE = TYPES.register("jet_smoke", () -> new SimpleParticleType(true));
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> ROCKET_FLAME = TYPES.register("rocket_flame", () -> new SimpleParticleType(true));
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> VAPOUR = TYPES.register("vapour", () -> new SimpleParticleType(false));
 

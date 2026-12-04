@@ -131,7 +131,19 @@ public class GantryCabinetRenderer implements BlockEntityRenderer<GantryCabinetB
             ps.translate(MX, FOOT - 52.0F, 0.0F);
             ps.scale(14.4F, 14.4F, 14.4F);
             ps.translate(-0.5F, -0.5F, -0.5F);
-            Minecraft.getInstance().getBlockRenderer().renderSingleBlock(held, ps, buffers, lt, OverlayTexture.NO_OVERLAY);
+            String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(held.getBlock()).getPath();
+            MeshModel pm = MeshModel.named(id);
+            if (pm.hasAny()) {
+                ps.translate(0.5F, 0.5F, 0.5F);
+                float sc = held.getBlock() instanceof ModWingBlock mw
+                        ? Math.min(0.85F, 1.8F / Math.max(mw.kind.x1 - mw.kind.x0 + 1, mw.kind.z1 - mw.kind.z0 + 1)) : 0.85F;
+                boolean mir = held.hasProperty(WingParts.MIRROR) && held.getValue(WingParts.MIRROR);
+                ps.scale(mir ? -sc : sc, sc, sc);
+                ps.translate(0.0F, -0.5F, 0.0F);
+                pm.drawAll(ps.last(), buffers, lt, OverlayTexture.NO_OVERLAY, GantryCabinetRenderer::skipGripBone);
+            } else {
+                Minecraft.getInstance().getBlockRenderer().renderSingleBlock(held, ps, buffers, lt, OverlayTexture.NO_OVERLAY);
+            }
             ps.popPose();
         }
         ps.popPose();
@@ -140,6 +152,11 @@ public class GantryCabinetRenderer implements BlockEntityRenderer<GantryCabinetB
         ps.popPose();
 
         if (be.clientPhase() == GantryCabinetBlockEntity.WELD) weld(be, level, o, ud, vd, u, vm, mast, a);
+    }
+
+    private static boolean skipGripBone(String bone) {
+        return "ribs_inner".equals(bone) || "stub_jagged".equals(bone) || bone.startsWith("mod_") || bone.startsWith("fair_") || bone.startsWith("bay_tank_") || "bay_core".equals(bone)
+                || bone.startsWith("fit_tail");
     }
 
     private static final float HEAD_JETS = 18.5F, VANE_R = 6.2F, VANE_Y = -11.0F, VANE_OPEN = 62.0F;

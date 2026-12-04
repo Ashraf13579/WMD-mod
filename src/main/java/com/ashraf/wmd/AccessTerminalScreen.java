@@ -14,7 +14,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 public class AccessTerminalScreen extends Screen {
 
-    static final int W = 320, H = 214, TAB_Y = 22, CT = 44, ROW = 13, PROWS = 9, MROWS = 10, RX = 150, RW = 162;
+    static final int W = 320, H = 214, TAB_Y = 22, CT = 44, ROW = 13, PROWS = 9, MROWS = 10, RX = 150, RW = 162, ZY = 80, ZROW = 14, ZROWS = 6;
     private static final String P = "gui.wmd.access.";
 
     static AccessTerminalPayloads.State state;
@@ -28,7 +28,7 @@ public class AccessTerminalScreen extends Screen {
     }
 
     private final BlockPos pos;
-    private boolean machinesTab;
+    private int tab;
     private String chosen;
     private int pScroll, mScroll, shown = -1;
     private EditBox nameBox;
@@ -42,6 +42,7 @@ public class AccessTerminalScreen extends Screen {
     private int top() { return (height - H) / 2; }
     private List<AccessTerminalPayloads.PRow> players() { return state == null ? List.of() : state.players(); }
     private List<AccessTerminalPayloads.MRow> machines() { return state == null ? List.of() : state.machines(); }
+    private List<AccessTerminalPayloads.ZRow> zones() { return state == null ? List.of() : state.zones(); }
 
     private AccessTerminalPayloads.PRow chosenRow() {
         for (AccessTerminalPayloads.PRow r : players()) if (r.id().equals(chosen)) return r;
@@ -55,12 +56,17 @@ public class AccessTerminalScreen extends Screen {
         int l = left(), t = top();
         if (chosenRow() == null) chosen = players().isEmpty() ? null : players().get(0).id();
         String typed = nameBox == null ? "" : nameBox.getValue();
-        WmdUi.KitButton pt = addRenderableWidget(new WmdUi.KitButton(l + 8, t + TAB_Y, 76, 16, Component.translatable(P + "tab_players"), b -> { machinesTab = false; rebuildWidgets(); }));
-        WmdUi.KitButton mt = addRenderableWidget(new WmdUi.KitButton(l + 88, t + TAB_Y, 76, 16, Component.translatable(P + "tab_machines"), b -> { machinesTab = true; rebuildWidgets(); }));
-        pt.active = machinesTab;
-        mt.active = !machinesTab;
+        WmdUi.KitButton pt = addRenderableWidget(new WmdUi.KitButton(l + 8, t + TAB_Y, 66, 16, Component.translatable(P + "tab_players"), b -> { tab = 0; rebuildWidgets(); }));
+        WmdUi.KitButton mt = addRenderableWidget(new WmdUi.KitButton(l + 78, t + TAB_Y, 66, 16, Component.translatable(P + "tab_machines"), b -> { tab = 1; rebuildWidgets(); }));
+        if (!VnBridge.present() && tab == 2) tab = 0;
+        pt.active = tab != 0;
+        mt.active = tab != 1;
+        if (VnBridge.present()) {
+            WmdUi.KitButton zt = addRenderableWidget(new WmdUi.KitButton(l + 148, t + TAB_Y, 66, 16, Component.translatable(P + "tab_zones"), b -> { tab = 2; rebuildWidgets(); }));
+            zt.active = tab != 2;
+        }
         AccessTerminalPayloads.PRow c = chosenRow();
-        if (!machinesTab) {
+        if (tab == 0) {
             nameBox = new EditBox(font, l + 8, t + 167, 90, 14, Component.translatable(P + "name"));
             nameBox.setMaxLength(16);
             nameBox.setHint(Component.translatable(P + "name"));
@@ -84,9 +90,23 @@ public class AccessTerminalScreen extends Screen {
                 addRenderableWidget(new WmdUi.KitButton(l + RX, t + 164, RW, 16, Component.translatable(P + "remove", c.name()),
                         x -> send(AccessTerminalPayloads.REMOVE, c.id(), "", 0), true));
             }
-        } else if (c != null && !c.all()) {
-            addRenderableWidget(new WmdUi.KitButton(l + W - 8 - 104, t + CT - 2, 50, 14, Component.translatable(P + "all_on"), x -> send(AccessTerminalPayloads.ALL_MACHINES, c.id(), "", 1)));
-            addRenderableWidget(new WmdUi.KitButton(l + W - 8 - 50, t + CT - 2, 50, 14, Component.translatable(P + "all_off"), x -> send(AccessTerminalPayloads.ALL_MACHINES, c.id(), "", 0)));
+        } else if (tab == 1) {
+            if (c != null && !c.all()) {
+                addRenderableWidget(new WmdUi.KitButton(l + W - 8 - 104, t + CT - 2, 50, 14, Component.translatable(P + "all_on"), x -> send(AccessTerminalPayloads.ALL_MACHINES, c.id(), "", 1)));
+                addRenderableWidget(new WmdUi.KitButton(l + W - 8 - 50, t + CT - 2, 50, 14, Component.translatable(P + "all_off"), x -> send(AccessTerminalPayloads.ALL_MACHINES, c.id(), "", 0)));
+            }
+        } else {
+            List<AccessTerminalPayloads.ZRow> zs = zones();
+            for (int i = 0; i < zs.size(); i++) {
+                final int zi = i;
+                int ry = t + ZY + i * ZROW + 1, bx = l + W - 8 - 3 * 15 - 2;
+                addRenderableWidget(new WmdUi.KitButton(bx, ry, 14, 12, Component.literal("-"), x -> send(AccessTerminalPayloads.ZONE_RADIUS, "-100", "", zi)));
+                addRenderableWidget(new WmdUi.KitButton(bx + 15, ry, 14, 12, Component.literal("+"), x -> send(AccessTerminalPayloads.ZONE_RADIUS, "100", "", zi)));
+                addRenderableWidget(new WmdUi.KitButton(bx + 30, ry, 14, 12, Component.literal("x"), x -> send(AccessTerminalPayloads.ZONE_REMOVE, "", "", zi), true));
+            }
+            WmdUi.KitButton add = addRenderableWidget(new WmdUi.KitButton(l + 8, t + ZY + ZROWS * ZROW + 6, 200, 16, Component.translatable(P + "zone_add", AccessStore.ZONE_R_DEFAULT),
+                    x -> send(AccessTerminalPayloads.ZONE_ADD, "", "", 0)));
+            add.active = zs.size() < AccessStore.MAX_ZONES;
         }
         shown = version;
     }
@@ -117,8 +137,8 @@ public class AccessTerminalScreen extends Screen {
         WmdUi.drawFit(g, font, title, l + 8, t + 6, W - 16 - WmdHelp.ROOM, WmdUi.TEXT);
         WmdUi.divider(g, l + 8, t + 17, W - 16);
         WmdHelp.button(g, l + W - 8 - WmdHelp.SIZE, t + 4);
-        if (state != null) WmdUi.drawFit(g, font, Component.translatable(P + "owner", state.owner()), l + 172, t + TAB_Y + 4, W - 180, WmdUi.TEXT_MUTED);
-        if (machinesTab) drawMachines(g, l, t, mx, my); else drawPlayers(g, l, t, mx, my);
+        if (state != null) WmdUi.drawFit(g, font, Component.translatable(P + "owner", state.owner()), l + 222, t + TAB_Y + 4, W - 230, WmdUi.TEXT_MUTED);
+        if (tab == 1) drawMachines(g, l, t, mx, my); else if (tab == 2) drawZones(g, l, t); else drawPlayers(g, l, t, mx, my);
     }
 
     private static Component levelName(int lv) { return Component.translatable(P + "lv" + lv); }
@@ -186,6 +206,20 @@ public class AccessTerminalScreen extends Screen {
         WmdUi.drawFit(g, font, foot, l + 8, t + H - 12, W - 16, WmdUi.TEXT_DIM);
     }
 
+    private void drawZones(GuiGraphics g, int l, int t) {
+        WmdUi.drawFit(g, font, Component.translatable(P + "zone_head"), l + 8, t + CT, W - 16, WmdUi.TEXT);
+        WmdUi.drawFit(g, font, Component.translatable(P + "zone_head2"), l + 8, t + CT + 11, W - 16, WmdUi.TEXT_MUTED);
+        WmdUi.drawFit(g, font, Component.translatable(P + "zone_head3"), l + 8, t + CT + 22, W - 16, WmdUi.TEXT_MUTED);
+        WmdUi.well(g, l + 8, t + ZY, W - 16, ZROWS * ZROW);
+        List<AccessTerminalPayloads.ZRow> zs = zones();
+        if (zs.isEmpty()) WmdUi.drawFit(g, font, Component.translatable(P + "zone_none"), l + 11, t + ZY + 3, W - 22, WmdUi.TEXT_DIM);
+        for (int i = 0; i < zs.size(); i++) {
+            AccessTerminalPayloads.ZRow z = zs.get(i);
+            WmdUi.drawFit(g, font, Component.translatable(P + "zone_row", i + 1, z.x(), z.z(), z.r(), z.dim()), l + 11, t + ZY + i * ZROW + 3, W - 16 - 3 * 15 - 14, WmdUi.TEXT);
+        }
+        WmdUi.drawFit(g, font, Component.translatable(P + "zone_hint", AccessStore.MAX_ZONES), l + 8, t + H - 12, W - 16, WmdUi.TEXT_DIM);
+    }
+
     private static Component blockName(String id) {
         ResourceLocation rl = ResourceLocation.tryParse(id);
         return rl == null ? Component.literal(id) : BuiltInRegistries.BLOCK.get(rl).getName();
@@ -195,7 +229,8 @@ public class AccessTerminalScreen extends Screen {
     public boolean mouseClicked(double mx, double my, int button) {
         if (super.mouseClicked(mx, my, button)) return true;
         int l = left(), t = top();
-        if (!machinesTab) {
+        if (tab == 2) return false;
+        if (tab == 0) {
             int lx = l + 8, ly = t + CT;
             if (WmdUi.over(mx, my, lx, ly, 134, PROWS * ROW)) {
                 int i = pScroll + (int) ((my - ly) / ROW);
@@ -219,7 +254,7 @@ public class AccessTerminalScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
         int step = dy > 0 ? -1 : dy < 0 ? 1 : 0;
-        if (machinesTab) mScroll += step * 3; else pScroll += step;
+        if (tab == 1) mScroll += step * 3; else if (tab == 0) pScroll += step;
         return true;
     }
 

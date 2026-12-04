@@ -53,6 +53,9 @@ public class FieldManualScreen extends Screen {
                         n(Balance.STGEN_STORM / 20), n(Balance.STGEN_BUFFER_FE / 1_000_000), n(Balance.STGEN_COOLDOWN / 1200) }));
         l.add(new Page("access_terminal", new String[] { "steel_ingot advanced_circuit > access_terminal" },
                 () -> new Object[] { n(AccessStore.MAX_GRANTS), n(AccessTerminalPayloads.MAX_ROWS) }));
+        l.add(new Page("spray_gun", new String[] { "steel_plate copper_wire > spray_gun" }, () -> new Object[0]));
+        l.add(new Page("decal_applicator", new String[] { "steel_plate > decal_applicator" }, () -> new Object[0]));
+        l.add(new Page("modular_airframe", new String[] { "aluminium_plate titanium_plate > mod_wing_swept" }, () -> new Object[0]));
         l.add(new Page("holo_table", new String[] { "cc_map_table antimatter_cell superconducting_coil > holo_table" },
                 () -> new Object[] { n(Balance.HOLOT_SPANS[0]), n(Balance.HOLOT_SPANS[Balance.HOLOT_SPANS.length - 1]), n(Balance.HOLOT_FE) }));
         l.add(new Page("exo_suit", new String[] { "power_core superconducting_coil > exo_chest" },
@@ -100,6 +103,8 @@ public class FieldManualScreen extends Screen {
                 () -> new Object[] { n(Balance.REC_SHOW_TICKS / 20) }));
         l.add(new Page("autopilot", new String[] { "jet_cockpit" },
                 () -> new Object[] { n(Balance.AP_FLOOR), n(Balance.AP_WP_MAX), n((int) Math.round(Balance.AL_DH)) }));
+        l.add(new Page("intel", new String[] { "jet_cockpit" },
+                () -> new Object[] { n(Balance.PHOTO_MIN_ALT), n(Balance.PHOTO_SIZES[0]) + "-" + n(Balance.PHOTO_SIZES[Balance.PHOTO_SIZES.length - 1]), n(Balance.PHOTO_MARK_TICKS / 1200) }));
         l.add(new Page("survey_scanner", new String[] { "flight_check_tablet > survey_scanner" },
                 () -> new Object[] { n((int) Balance.SCANNER_RANGE) }));
         l.add(new Page("gantry", new String[] { "survey_scanner engine_repair_kit > gantry_cabinet", "gantry_rail" },
@@ -157,13 +162,22 @@ public class FieldManualScreen extends Screen {
                 () -> new Object[] { n((int) Balance.TPOD_RANGE) }));
         l.add(new Page("aam_agm", new String[] { "laser_seeker > aam_agm", "aam_agm > pylon", "laser_tripod > aam_agm" },
                 () -> new Object[] { n((int) Balance.AGM_CONE), n((int) Balance.AAM_RANGE[AirMissiles.AGM]) }));
+        l.add(new Page("aam_agm_ff", new String[] { "heat_seeker > aam_agm_ff", "targeting_pod > aam_agm_ff" },
+                () -> new Object[] { n((int) Balance.AAM_RANGE[AirMissiles.AGM_FF]) }));
         l.add(new Page("nose_radar", new String[] { "jet_power_core > nose_radar", "nose_radar > aam_radar" },
                 () -> new Object[] { n((int) Balance.NOSE_RANGE), n((int) Balance.NOSE_SEARCH_CONE), n((int) Balance.AIR_NOSE_LOCK_RANGE), n((int) Balance.AAM_PITBULL),
                         n(Balance.NOSE_FE) }));
         l.add(new Page("jet_cockpit", new String[] { "jet_power_core > jet_cockpit" },
                 () -> new Object[] { n(Balance.COCKPIT_FE), n(Balance.EJECT_HOLD_TICKS / 20) }));
+        l.add(new Page("bomb_computer", new String[] { "jet_cockpit" },
+                () -> new Object[] { n((int) Balance.CCRP_CROSS) }));
+        l.add(new Page("bomb_computer_set", new String[] { "jet_cockpit" },
+                () -> new Object[] { n(Balance.CCRP_SPACING[0]), n(Balance.CCRP_SPACING[Balance.CCRP_SPACING.length - 1]) }));
         l.add(new Page("flight_deck", new String[] { "jet_cockpit jet_cockpit advanced_circuit > flight_deck" },
                 () -> new Object[] { n(Balance.FDK_FE) }));
+        l.add(new Page("jet_console", new String[] { "jet_cockpit > jet_console" }, () -> new Object[] { }));
+        l.add(new Page("modular_jet", new String[] { "jet_cockpit > mod_cockpit_hull" },
+                () -> new Object[] { }));
         return List.copyOf(l);
     }
 

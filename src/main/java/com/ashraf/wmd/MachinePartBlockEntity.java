@@ -32,7 +32,7 @@ public class MachinePartBlockEntity extends BlockEntity implements ShipRelink.Ho
         boolean ok = false;
         if (cs.getBlock() instanceof MachineBlock mb && cs.hasProperty(MachineBlock.FACING)) {
             BlockPos local = Machines.toLocal(c, cs.getValue(MachineBlock.FACING), Machines.mount(cs), worldPosition);
-            ok = mb.footprint().contains(local);
+            ok = mb.footprint(cs).contains(local);
         }
         chk = new Chk(c, cs, ok);
         return ok ? c : null;

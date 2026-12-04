@@ -28,7 +28,13 @@ public class AutopilotScreen extends Screen {
     private static final String P = "gui.wmd.ap.";
     private static final int[] ZOOMS = { 128, 64, 32, 16, 8, 4, 2, 1 };
     private final BlockPos cockpit;
-    private int left, top, tab = Autopilot.ROUTE, zoomIdx = 5, sel = -1, dragWp = -1, ticks, lastSent = -100, legScroll;
+    private static final int TAB_SCAN = 99, TAB_PHOTO = 98;
+
+    private double px, pz;
+    private int psz = 1, phPct, phN;
+    private float pa = Balance.PHOTO_MIN_ALT + 20, ps = 70;
+    private boolean phOk, phOn;
+    private int left, top, tab = Autopilot.ROUTE, zoomIdx = 5, sel = -1, dragWp = -1, ticks, lastSent = -100, legScroll, scanSel = -1, scanScroll;
     private boolean dirty, panning, panMoved;
     private double vx, vz, panMx, panMy;
 
@@ -54,7 +60,7 @@ public class AutopilotScreen extends Screen {
         super(Component.translatable(P + "title"));
         this.cockpit = cockpit;
         CompoundTag t = ClientAutopilotBridge.state(cockpit);
-        if (t != null) { read(t, true); vx = cx; vz = cz; if (mode >= Autopilot.HOLD && mode <= Autopilot.HOME) tab = mode; }
+        if (t != null) { read(t, true); vx = cx; vz = cz; if (mode >= Autopilot.HOLD && mode <= Autopilot.HOME) tab = mode; if (phOk && phOn) tab = TAB_PHOTO; }
     }
 
     private void read(CompoundTag t, boolean settings) {
@@ -62,14 +68,27 @@ public class AutopilotScreen extends Screen {
         stall = t.getDouble("stall"); min = t.getDouble("min"); cap = t.getDouble("cap"); fuel = t.getFloat("fuel"); mode = t.getInt("mode");
         hasHome = t.contains("hx");
         if (hasHome) { hx = t.getDouble("hx"); hy = t.getDouble("hy"); hz = t.getDouble("hz"); hhd = t.getDouble("hh"); hlen = t.contains("hl") ? t.getDouble("hl") : 60.0; hBeacon = t.getBoolean("hb"); }
+        phOk = t.getBoolean("phOk"); phOn = t.getBoolean("pon"); phPct = t.getInt("phPct"); phN = t.getInt("phN");
+        if (phOn) { px = t.getDouble("px"); pz = t.getDouble("pz"); psz = t.getInt("psz"); }
+        if (!settings && !dirty && dragWp < 0) readRoute(t);
         if (!settings) return;
+        px = t.getDouble("px"); pz = t.getDouble("pz"); psz = Mth.clamp(t.getInt("psz"), 0, Balance.PHOTO_SIZES.length - 1);
+        pa = Math.max(Balance.PHOTO_MIN_ALT, t.getFloat("pa")); ps = t.contains("ps") ? t.getFloat("ps") : 70.0F;
+        if (px == 0.0 && pz == 0.0) { px = t.getDouble("x"); pz = t.getDouble("z"); }
         hh = t.getFloat("hh"); ha = t.getFloat("ha"); hs = t.getFloat("hs");
-        wps.clear();
-        ListTag l = t.getList("rt", Tag.TAG_COMPOUND);
-        for (int i = 0; i < l.size(); i++) { CompoundTag w = l.getCompound(i); wps.add(new double[] { w.getDouble("x"), w.getDouble("z"), w.getFloat("a"), w.getFloat("s") }); }
+        readRoute(t);
         end = t.getInt("end"); ox = t.getDouble("ox"); oz = t.getDouble("oz"); or = t.getFloat("or"); oa = t.getFloat("oa"); os = t.getFloat("os");
         side = t.getInt("side"); floor = t.getInt("floor"); land = t.getInt("land");
         if (ox == 0.0 && oz == 0.0) { ox = cx; oz = cz; }
+    }
+
+    private void readRoute(CompoundTag t) {
+        if (!t.contains("rt", Tag.TAG_LIST)) return;
+        wps.clear();
+        ListTag l = t.getList("rt", Tag.TAG_COMPOUND);
+        for (int i = 0; i < l.size(); i++) { CompoundTag w = l.getCompound(i); wps.add(new double[] { w.getDouble("x"), w.getDouble("z"), w.getFloat("a"), w.getFloat("s") }); }
+        if (sel >= wps.size()) sel = -1;
+        end = t.getInt("end");
     }
 
     private CompoundTag settings() {
@@ -80,6 +99,7 @@ public class AutopilotScreen extends Screen {
         t.put("rt", l);
         t.putInt("end", end); t.putDouble("ox", ox); t.putDouble("oz", oz); t.putFloat("or", or); t.putFloat("oa", oa); t.putFloat("os", os);
         t.putInt("side", side); t.putInt("floor", floor); t.putInt("land", land);
+        t.putDouble("px", px); t.putDouble("pz", pz); t.putInt("psz", psz); t.putFloat("pa", pa); t.putFloat("ps", ps);
         return t;
     }
 
@@ -91,8 +111,9 @@ public class AutopilotScreen extends Screen {
     }
 
     private void send(int op, int arg) {
-        PacketDistributor.sendToServer(new ApPayloads.Ask(cockpit, op, arg, op == ApPayloads.SET || op == ApPayloads.ENGAGE ? settings() : new CompoundTag()));
-        if (op == ApPayloads.SET || op == ApPayloads.ENGAGE) dirty = false;
+        boolean withSettings = op == ApPayloads.SET || op == ApPayloads.ENGAGE || op == ApPayloads.PHOTO;
+        PacketDistributor.sendToServer(new ApPayloads.Ask(cockpit, op, arg, withSettings ? settings() : new CompoundTag()));
+        if (withSettings) dirty = false;
         lastSent = ticks;
     }
 
@@ -108,17 +129,20 @@ public class AutopilotScreen extends Screen {
         if (tex == null) sample();
         if (wmap == null) wmap = new WorldMapLayer("ap", MAP_W, MAP_H);
         int sx = left + W - SIDE_W - 6, y = top + 24;
-        String[] tabs = { "hold", "route", "orbit", "home" };
-        int tw = (SIDE_W - 6) / 4;
-        for (int i = 0; i < 4; i++) {
-            final int m = Autopilot.HOLD + i;
+        if (!phOk && tab == TAB_PHOTO) tab = TAB_SCAN;
+        if (phOk && tab == TAB_SCAN) tab = TAB_PHOTO;
+        String[] tabs = { "hold", "route", "orbit", "home", phOk ? "photo" : "scan" };
+        int[] tabIds = { Autopilot.HOLD, Autopilot.ROUTE, Autopilot.ORBIT, Autopilot.HOME, phOk ? TAB_PHOTO : TAB_SCAN };
+        int tw = (SIDE_W - 8) / 5;
+        for (int i = 0; i < 5; i++) {
+            final int m = tabIds[i];
             addRenderableWidget(new WmdUi.KitButton(sx + i * (tw + 2), y, tw, 14, Component.translatable(P + "tab_" + tabs[i]), b -> { tab = m; WmdUi.tab(); rebuildWidgets(); }));
         }
         y += 22;
         switch (tab) {
             case Autopilot.HOLD -> {
                 row(sx, y, () -> hh = (hh + 355) % 360, () -> hh = (hh + 5) % 360); y += 16;
-                row(sx, y, () -> ha = Math.max(-32, ha - 5), () -> ha = Math.min(600, ha + 5)); y += 16;
+                altRow(sx, y, () -> ha = Math.max(-32, ha - altStep()), () -> ha = Math.min(Balance.AP_ALT_MAX, ha + altStep())); y += 16;
                 row(sx, y, () -> hs = Math.max(10, hs - 5), () -> hs = Math.min((float) cap, hs + 5)); y += 16;
                 addRenderableWidget(new WmdUi.KitButton(sx, y, SIDE_W, 14, Component.translatable(P + "set_now"), b -> { hh = (float) chdg; ha = (float) Math.round(cy); hs = (float) Math.round(cv); edit(); }));
                 y += 18;
@@ -127,7 +151,7 @@ public class AutopilotScreen extends Screen {
                 y += 70;
                 if (sel >= 0 && sel < wps.size()) {
                     final double[] w = wps.get(sel);
-                    row(sx, y, () -> w[2] = Math.max(-32, w[2] - 5), () -> w[2] = Math.min(600, w[2] + 5)); y += 16;
+                    altRow(sx, y, () -> w[2] = Math.max(-32, w[2] - altStep()), () -> w[2] = Math.min(Balance.AP_ALT_MAX, w[2] + altStep())); y += 16;
                     row(sx, y, () -> w[3] = Math.max(10, w[3] - 5), () -> w[3] = Math.min(cap, w[3] + 5)); y += 16;
                 } else y += 32;
                 int bw = (SIDE_W - 4) / 3;
@@ -139,10 +163,47 @@ public class AutopilotScreen extends Screen {
             case Autopilot.ORBIT -> {
                 y += 12;
                 row(sx, y, () -> or = (float) Math.max(Balance.AP_ORBIT_R_MIN, or - 10), () -> or = (float) Math.min(Balance.AP_ORBIT_R_MAX, or + 10)); y += 16;
-                row(sx, y, () -> oa = Math.max(-32, oa - 5), () -> oa = Math.min(600, oa + 5)); y += 16;
+                altRow(sx, y, () -> oa = Math.max(-32, oa - altStep()), () -> oa = Math.min(Balance.AP_ALT_MAX, oa + altStep())); y += 16;
                 row(sx, y, () -> os = Math.max(10, os - 5), () -> os = Math.min((float) cap, os + 5)); y += 16;
                 addRenderableWidget(new WmdUi.KitButton(sx, y, SIDE_W, 14, Component.translatable(P + "side" + side), b -> { side = (side + 1) % 3; edit(); rebuildWidgets(); }));
                 y += 18;
+            }
+            case TAB_SCAN -> {
+                y += 88;
+                List<AwacsContactsPayload.Contact> list = ClientAwacs.contacts();
+                int bw = (SIDE_W - 2) / 2;
+                addRenderableWidget(new WmdUi.KitButton(sx, y, bw, 14, Component.translatable(P + "scan_orbit"), b -> {
+                    List<AwacsContactsPayload.Contact> cur = ClientAwacs.contacts();
+                    if (scanSel >= 0 && scanSel < cur.size()) {
+                        AwacsContactsPayload.Contact c = cur.get(scanSel);
+                        ox = c.x(); oz = c.z(); oa = Math.max(80.0F, c.y() + 60.0F);
+                        tab = Autopilot.ORBIT; edit(); send(ApPayloads.ENGAGE, Autopilot.ORBIT); WmdUi.confirm(); rebuildWidgets();
+                    } else WmdUi.deny();
+                }));
+                addRenderableWidget(new WmdUi.KitButton(sx + bw + 2, y, bw, 14, Component.translatable(P + "scan_wp"), b -> {
+                    List<AwacsContactsPayload.Contact> cur = ClientAwacs.contacts();
+                    if (scanSel >= 0 && scanSel < cur.size() && wps.size() < Balance.AP_WP_MAX) {
+                        AwacsContactsPayload.Contact c = cur.get(scanSel);
+                        wps.add(new double[] { c.x(), c.z(), Math.round(Math.max(c.y() + 60.0F, 80.0F)), Math.round(Math.max(cv, min * 1.2)) });
+                        sel = wps.size() - 1; tab = Autopilot.ROUTE; edit(); WmdUi.confirm(); rebuildWidgets();
+                    } else WmdUi.deny();
+                }));
+                y += 18;
+            }
+            case TAB_PHOTO -> {
+                y += 12;
+                int bw = (SIDE_W - 4) / 3;
+                for (int i = 0; i < Balance.PHOTO_SIZES.length; i++) {
+                    final int k = i;
+                    String lbl = (k == psz ? "[" : "") + Balance.PHOTO_SIZES[k] + (k == psz ? "]" : "");
+                    addRenderableWidget(new WmdUi.KitButton(sx + i * (bw + 2), y, bw, 14, Component.literal(lbl), b -> {
+                        if (phOn) { WmdUi.deny(); return; }
+                        psz = k; edit(); WmdUi.click(); rebuildWidgets();
+                    }));
+                }
+                y += 16;
+                altRow(sx, y, () -> pa = Math.max(Balance.PHOTO_MIN_ALT, pa - altStep()), () -> pa = Math.min(Balance.AP_ALT_MAX, pa + altStep())); y += 16;
+                row(sx, y, () -> ps = Math.max(10, ps - 5), () -> ps = Math.min((float) cap, ps + 5)); y += 16;
             }
             default -> {
                 y += 34;
@@ -156,14 +217,27 @@ public class AutopilotScreen extends Screen {
         }
         row(sx, top + H - 74, () -> floor = Math.max(Balance.AP_FLOOR_MIN, floor - 4), () -> floor = Math.min(Balance.AP_FLOOR_MAX, floor + 4));
         boolean flyingThis = mode == tab || (tab == Autopilot.HOME && mode == Autopilot.PARKED);
-        if (flyingThis) addRenderableWidget(new WmdUi.KitButton(sx, top + H - 26, SIDE_W, 18, Component.translatable(P + "disengage"), b -> { send(ApPayloads.OFF, 0); WmdUi.click(); }));
-        else addRenderableWidget(new WmdUi.KitButton(sx, top + H - 26, SIDE_W, 18, Component.translatable(P + "engage"), b -> { send(ApPayloads.ENGAGE, tab); WmdUi.confirm(); }, true));
+        if (tab == TAB_PHOTO) {
+            if (phOn) addRenderableWidget(new WmdUi.KitButton(sx, top + H - 26, SIDE_W, 18, Component.translatable(P + "photo_cancel"), b -> { send(ApPayloads.PHOTO, 0); WmdUi.click(); }));
+            else addRenderableWidget(new WmdUi.KitButton(sx, top + H - 26, SIDE_W, 18, Component.translatable(P + "photo_fly"), b -> { send(ApPayloads.PHOTO, 1); WmdUi.confirm(); }, true));
+        } else if (tab != TAB_SCAN) {
+            if (flyingThis) addRenderableWidget(new WmdUi.KitButton(sx, top + H - 26, SIDE_W, 18, Component.translatable(P + "disengage"), b -> { send(ApPayloads.OFF, 0); WmdUi.click(); }));
+            else addRenderableWidget(new WmdUi.KitButton(sx, top + H - 26, SIDE_W, 18, Component.translatable(P + "engage"), b -> { send(ApPayloads.ENGAGE, tab); WmdUi.confirm(); }, true));
+        }
     }
 
-    private void row(int sx, int y, Runnable minus, Runnable plus) {
-        addRenderableWidget(new WmdUi.KitButton(sx + SIDE_W - 30, y, 14, 14, Component.literal("-"), b -> { minus.run(); edit(); }));
-        addRenderableWidget(new WmdUi.KitButton(sx + SIDE_W - 14, y, 14, 14, Component.literal("+"), b -> { plus.run(); edit(); }));
+    private WmdUi.KitButton[] row(int sx, int y, Runnable minus, Runnable plus) {
+        WmdUi.KitButton a = addRenderableWidget(new WmdUi.KitButton(sx + SIDE_W - 30, y, 14, 14, Component.literal("-"), b -> { minus.run(); edit(); }));
+        WmdUi.KitButton c = addRenderableWidget(new WmdUi.KitButton(sx + SIDE_W - 14, y, 14, 14, Component.literal("+"), b -> { plus.run(); edit(); }));
+        return new WmdUi.KitButton[] { a, c };
     }
+
+    private void altRow(int sx, int y, Runnable minus, Runnable plus) {
+        for (WmdUi.KitButton b : row(sx, y, minus, plus))
+            b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(P + "alt_step", Balance.AP_ALT_STEP, Balance.AP_ALT_STEP_SHIFT, Balance.AP_ALT_STEP_CTRL)));
+    }
+
+    private static int altStep() { return hasControlDown() ? Balance.AP_ALT_STEP_CTRL : hasShiftDown() ? Balance.AP_ALT_STEP_SHIFT : Balance.AP_ALT_STEP; }
 
     @Override
     public void tick() {
@@ -249,6 +323,17 @@ public class AutopilotScreen extends Screen {
             if (my >= top + 58 && i >= 0 && i < wps.size()) { sel = i; WmdUi.click(); rebuildWidgets(); }
             return true;
         }
+        if (tab == TAB_SCAN && WmdUi.over(mx, my, left + W - SIDE_W - 6, top + 60, SIDE_W, 70)) {
+            int i = scanScroll + (int) ((my - top - 72) / 10);
+            List<AwacsContactsPayload.Contact> list = ClientAwacs.contacts();
+            if (my >= top + 72 && i >= 0 && i < list.size()) {
+                scanSel = i;
+                AwacsContactsPayload.Contact c = list.get(i);
+                vx = c.x(); vz = c.z();
+                WmdUi.click();
+            }
+            return true;
+        }
         if (!inMap(mx, my)) return false;
         if (button == 1) { panning = true; panMoved = false; panMx = mx; panMy = my; return true; }
         if (button != 0) return false;
@@ -264,6 +349,7 @@ public class AutopilotScreen extends Screen {
             return true;
         }
         if (tab == Autopilot.ORBIT) { ox = wx(mx); oz = wz(my); edit(); WmdUi.click(); return true; }
+        if (tab == TAB_PHOTO) { if (phOn) WmdUi.deny(); else { px = wx(mx); pz = wz(my); edit(); WmdUi.click(); } return true; }
         if (tab == Autopilot.HOME) { markX = wx(mx); markZ = wz(my); markEx = markX; markEz = markZ; return true; }
         return true;
     }
@@ -302,6 +388,7 @@ public class AutopilotScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double sxv, double syv) {
         if (inMap(mx, my)) { zoomIdx = Mth.clamp(zoomIdx + (syv > 0 ? 1 : -1), 0, ZOOMS.length - 1); return true; }
         if (tab == Autopilot.ROUTE) { legScroll = Mth.clamp(legScroll - (int) Math.signum(syv), 0, Math.max(0, wps.size() - 5)); return true; }
+        if (tab == TAB_SCAN) { scanScroll = Mth.clamp(scanScroll - (int) Math.signum(syv), 0, Math.max(0, ClientAwacs.contacts().size() - 5)); return true; }
         return super.mouseScrolled(mx, my, sxv, syv);
     }
 
@@ -367,6 +454,24 @@ public class AutopilotScreen extends Screen {
         } else if (tab == Autopilot.HOLD) {
             double r = Math.toRadians(hh);
             line(g, sx(cx), sy(cz), sx(cx + Math.sin(r) * 2000), sy(cz - Math.cos(r) * 2000), WmdUi.BLUE_LIGHT, 3);
+        } else if (tab == TAB_PHOTO) {
+            int half = Balance.PHOTO_SIZES[Mth.clamp(psz, 0, Balance.PHOTO_SIZES.length - 1)] / 2;
+            int ax0 = sx(px - half), ay0 = sy(pz - half), ax1 = sx(px + half), ay1 = sy(pz + half);
+            line(g, ax0, ay0, ax1, ay0, WmdUi.ORANGE, 0); line(g, ax1, ay0, ax1, ay1, WmdUi.ORANGE, 0);
+            line(g, ax1, ay1, ax0, ay1, WmdUi.ORANGE, 0); line(g, ax0, ay1, ax0, ay0, WmdUi.ORANGE, 0);
+            List<Autopilot.Wp> strips = Autopilot.photoStrips(px, pz, half * 2, pa, ps);
+            for (int i = 0; i + 1 < strips.size(); i++)
+                line(g, sx(strips.get(i).x()), sy(strips.get(i).z()), sx(strips.get(i + 1).x()), sy(strips.get(i + 1).z()), i % 2 == 0 ? WmdUi.BLUE_LIGHT : 0x8038BDF8, i % 2 == 0 ? 0 : 3);
+        }
+
+        List<AwacsContactsPayload.Contact> awacsList = ClientAwacs.contacts();
+        for (int i = 0; i < awacsList.size(); i++) {
+            AwacsContactsPayload.Contact c = awacsList.get(i);
+            int px = sx(c.x()), py = sy(c.z());
+            int col = (tab == TAB_SCAN && i == scanSel) ? WmdUi.ORANGE : 0xFF38BDF8;
+            g.fill(px - 3, py - 3, px + 4, py + 4, 0xFF0F1318);
+            g.fill(px - 2, py - 2, px + 3, py + 3, col);
+            g.drawString(font, c.name(), px + 5, py - 4, col, true);
         }
 
         double hr = Math.toRadians(chdg);
@@ -374,7 +479,7 @@ public class AutopilotScreen extends Screen {
         line(g, ax, ay, ax + (int) Math.round(Math.sin(hr) * 8), ay - (int) Math.round(Math.cos(hr) * 8), 0xFFFFFFFF, 0);
         g.fill(ax - 2, ay - 2, ax + 3, ay + 3, 0xFFFFFFFF);
         g.disableScissor();
-        g.drawString(font, Component.translatable(P + (tab == Autopilot.ROUTE ? "hint_route" : tab == Autopilot.ORBIT ? "hint_orbit" : "hint_map"), ZOOMS[zoomIdx] * MAP_W),
+        g.drawString(font, Component.translatable(P + (tab == Autopilot.ROUTE ? "hint_route" : tab == Autopilot.ORBIT ? "hint_orbit" : tab == TAB_PHOTO ? "hint_photo" : "hint_map"), ZOOMS[zoomIdx] * MAP_W),
                 x0, y0 + MAP_H + 4, WmdUi.TEXT_DIM, false);
 
         int sx = left + W - SIDE_W - 6, y = top + 46;
@@ -408,6 +513,36 @@ public class AutopilotScreen extends Screen {
                 value(g, sx, y, "speed", Math.round(os) + " b/s"); y += 34;
                 double slant = Math.hypot(or, oa - Math.max(cy - 120, 63));
                 g.drawString(font, Component.translatable(P + "slant", Math.round(slant), Math.round(Balance.GTUR_RANGE)), sx, y, slant <= Balance.GTUR_RANGE ? WmdUi.GOOD : WmdUi.WARN, false);
+            }
+            case TAB_SCAN -> {
+                boolean on = ClientAwacs.online();
+                List<AwacsContactsPayload.Contact> list = ClientAwacs.contacts();
+                Component st = on ? Component.translatable(P + "scan_on", Math.round(Balance.AWACS_PLAYER_RANGE), list.size()) : Component.translatable(P + "scan_off");
+                WmdUi.drawFit(g, font, st, sx, y + 2, SIDE_W, on ? WmdUi.GOOD : WmdUi.WARN);
+                int ly = y + 14;
+                WmdUi.well(g, sx, ly, SIDE_W, 68);
+                g.drawString(font, "PLAYER             DIST", sx + 3, ly + 2, WmdUi.TEXT_DIM, false);
+                if (list.isEmpty()) g.drawString(font, Component.translatable(P + (on ? "scan_none" : "scan_need")), sx + 3, ly + 14, WmdUi.TEXT_DIM, false);
+                for (int i = 0; i < list.size(); i++) {
+                    int r = i - scanScroll;
+                    if (r < 0 || r >= 5) continue;
+                    AwacsContactsPayload.Contact c = list.get(i);
+                    int ry = ly + 12 + r * 10;
+                    if (i == scanSel) { g.fill(sx + 1, ry - 1, sx + SIDE_W - 1, ry + 9, 0xFF2D3A4A); g.fill(sx + 1, ry - 1, sx + 2, ry + 9, 0xFF38BDF8); }
+                    String nm = c.name().length() > 14 ? c.name().substring(0, 14) : c.name();
+                    String ds = Math.round(c.dist()) + "m";
+                    g.drawString(font, nm, sx + 3, ry, 0xFF38BDF8, false);
+                    g.drawString(font, ds, sx + SIDE_W - 3 - font.width(ds), ry, WmdUi.TEXT, false);
+                }
+            }
+            case TAB_PHOTO -> {
+                WmdUi.drawFit(g, font, Component.translatable(P + "photo_area", Math.round(px), Math.round(pz)), sx, y + 2, SIDE_W, WmdUi.TEXT);
+                y += 28;
+                value(g, sx, y, "photo_alt", Math.round(pa) + " Y"); y += 16;
+                value(g, sx, y, "speed", Math.round(ps) + " b/s"); y += 18;
+                WmdUi.drawFit(g, font, phOn ? Component.translatable(P + "photo_on", phPct, phN) : Component.translatable(P + "photo_how", Balance.PHOTO_MIN_ALT),
+                        sx, y, SIDE_W, phOn ? WmdUi.GOOD : WmdUi.TEXT_DIM);
+                WmdUi.drawFit(g, font, Component.translatable(P + "photo_after"), sx, y + 10, SIDE_W, WmdUi.TEXT_DIM);
             }
             default -> {
                 WmdUi.drawFit(g, font, hasHome ? Component.translatable(P + "home_at", Math.round(hx), Math.round(hy), Math.round(hz), Math.round(hhd)) : Component.translatable(P + "no_home"), sx, y + 2, SIDE_W, hasHome ? WmdUi.GOOD : WmdUi.WARN);

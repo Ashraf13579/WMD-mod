@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 
 public class RefuelProbeBlockEntity extends P6DriveBlockEntity implements P7Parts {
 
-    private static final Set<String> MOVED = Set.of("probe");
+    private static final Set<String> MOVED = Set.of("probe", "fit_nose_probe");
 
     private static final Set<RefuelProbeBlockEntity> LIVE = Statics.server(new HashSet<>());
     static final float TIP_Z = -9.6F / 16.0F, TRAVEL = 12.0F / 16.0F;
@@ -41,6 +41,8 @@ public class RefuelProbeBlockEntity extends P6DriveBlockEntity implements P7Part
         LIVE.removeIf(p -> p.isRemoved() || p.level == null);
         return LIVE;
     }
+
+    float outShown(float pt) { return Mth.lerp(pt, pOut, cOut); }
 
     Vec3 tipWorld() { return worldVec(0.0, 0.5, TIP_Z - TRAVEL * out); }
 

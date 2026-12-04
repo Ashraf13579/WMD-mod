@@ -32,10 +32,66 @@ public class JetCockpitBlock extends UnitBlock implements WrenchUse {
 
     public JetCockpitBlock(Properties properties, boolean tandem) { this(properties, tandem, false); }
 
-    public JetCockpitBlock(Properties properties, boolean tandem, boolean deck) {
-        super(properties, deck ? -1 : 0, deck ? 1 : 0, 0, 1, 0, deck ? 2 : tandem ? 4 : 2);
+    public JetCockpitBlock(Properties properties, boolean tandem, boolean deck) { this(properties, tandem, deck, false); }
+
+    final boolean modular;
+    final boolean nighthawk;
+
+    final boolean b2;
+
+    private JetCockpitBlock(Properties properties, boolean tandem, boolean deck, boolean modular) { this(properties, tandem, deck, modular, false, false); }
+
+    private JetCockpitBlock(Properties properties, boolean tandem, boolean deck, boolean modular, boolean nighthawk, boolean b2) {
+        super(properties, b2 ? -2 : deck || modular ? -1 : 0, b2 ? 2 : deck || modular ? 1 : 0, 0, 1, 0, deck ? 2 : b2 ? 3 : modular ? (tandem ? 3 : 2) : tandem ? 4 : 2);
         this.tandem = tandem && !deck;
         this.deck = deck;
+        this.modular = modular;
+        this.nighthawk = nighthawk;
+        this.b2 = b2;
+        if (b2) footprint().removeIf(JetCockpitBlock::b2Pocket);
+    }
+
+    static JetCockpitBlock modular(Properties properties) { return new JetCockpitBlock(properties, false, false, true, false, false); }
+    static JetCockpitBlock modularTandem(Properties properties) { return new JetCockpitBlock(properties, true, false, true, false, false); }
+    static JetCockpitBlock modularNighthawk(Properties properties) { return new JetCockpitBlock(properties, false, false, true, true, false); }
+    static JetCockpitBlock modularB2(Properties properties) { return new JetCockpitBlock(properties, false, false, true, false, true); }
+
+    static boolean b2Pocket(BlockPos p) {
+        int x = Math.abs(p.getX()), y = p.getY(), z = p.getZ();
+        if (x == 2 && z == 3) return true;
+        if (p.getX() == -2 && y == 1 && z == 0) return true;
+        if (y != 0) return false;
+        return (x == 0 && z >= 2) || (x == 1 && z <= 2) || (x == 2 && z <= 1);
+    }
+
+    java.util.List<BlockPos> airframeCells(Class<?> module) {
+        if (!b2) return java.util.List.of();
+        if (module == NoseRadarBlock.class) return java.util.List.of(new BlockPos(0, 0, 3));
+        if (module == FuelTankBlock.class) return java.util.List.of(new BlockPos(-2, 0, 0), new BlockPos(2, 0, 0), new BlockPos(-2, 0, 1), new BlockPos(2, 0, 1));
+        return java.util.List.of();
+    }
+
+    private String meshName() { return b2 ? "mod_b2_front" : tandem ? "mod_cockpit_tandem" : nighthawk ? "mod_cockpit_nighthawk" : "mod_cockpit_hull"; }
+
+    private BlockEntityType<JetCockpitBlockEntity> beType() {
+        if (modular) return b2 ? AirBlocks.MOD_B2_FRONT_BE.get() : tandem ? AirBlocks.MOD_COCKPIT_TANDEM_BE.get() : nighthawk ? AirBlocks.MOD_COCKPIT_NIGHTHAWK_BE.get() : AirBlocks.MOD_COCKPIT_BE.get();
+        return deck ? AirBlocks.FLIGHT_DECK_BE.get() : tandem ? AirBlocks.JET_COCKPIT_TANDEM_BE.get() : AirBlocks.JET_COCKPIT_BE.get();
+    }
+
+    private BlockPos meshCell(BlockPos local) { return new BlockPos(-local.getX(), local.getY(), (tandem || b2 ? 2 : 1) - local.getZ()); }
+
+    @Override
+    public net.minecraft.world.phys.shapes.VoxelShape machineShape(BlockGetter level, BlockPos controller, BlockPos local, Direction facing) {
+        if (!modular) return super.machineShape(level, controller, local, facing);
+        net.minecraft.world.phys.shapes.VoxelShape g = MachineShapes.get(meshName(), meshCell(local), facing.getOpposite());
+        return g != null ? g : machineShape();
+    }
+
+    @Override
+    public net.minecraft.world.phys.shapes.VoxelShape machineShape(BlockPos local, Direction facing) {
+        if (!modular) return super.machineShape(local, facing);
+        net.minecraft.world.phys.shapes.VoxelShape g = MachineShapes.get(meshName(), meshCell(local), facing.getOpposite());
+        return g != null ? g : machineShape();
     }
 
     private static final net.minecraft.world.phys.shapes.VoxelShape AISLE_FLOOR = net.minecraft.world.level.block.Block.box(0, 0, 0, 16, 2, 16),
@@ -53,11 +109,11 @@ public class JetCockpitBlock extends UnitBlock implements WrenchUse {
     @Override public boolean hullPlug(BlockPos local) { return !deck && local.getY() == 0; }
 
     @Override
-    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new JetCockpitBlockEntity(deck ? AirBlocks.FLIGHT_DECK_BE.get() : tandem ? AirBlocks.JET_COCKPIT_TANDEM_BE.get() : AirBlocks.JET_COCKPIT_BE.get(), pos, state); }
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new JetCockpitBlockEntity(beType(), pos, state); }
 
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        BlockEntityType<JetCockpitBlockEntity> own = deck ? AirBlocks.FLIGHT_DECK_BE.get() : tandem ? AirBlocks.JET_COCKPIT_TANDEM_BE.get() : AirBlocks.JET_COCKPIT_BE.get();
+        BlockEntityType<JetCockpitBlockEntity> own = beType();
         return level.isClientSide
                 ? createTickerHelper(type, own, JetCockpitBlockEntity::clientTickCockpit)
                 : createTickerHelper(type, own, ProcessUnitBlockEntity::serverTick);
@@ -68,7 +124,7 @@ public class JetCockpitBlock extends UnitBlock implements WrenchUse {
         if (!(level.getBlockEntity(controller) instanceof JetCockpitBlockEntity be)) return;
         if (!AirGate.on()) { player.displayClientMessage(Component.translatable("message.wmd.cockpit.gated"), true); return; }
         BlockPos local = Machines.toLocal(controller, level.getBlockState(controller).getValue(FACING), hit.getBlockPos());
-        if (CopycatHull.interact(level, hit.getBlockPos(), player, be, deck || local.getY() == 0)) return;
+        if (!modular && CopycatHull.interact(level, hit.getBlockPos(), player, be, deck || local.getY() == 0)) return;
         if (player.getMainHandItem().is(Wmd.WRENCH.get())) {
             int t = be.cycleTint();
             player.displayClientMessage(Component.translatable("message.wmd.cockpit.tint", Component.translatable("gui.wmd.cockpit.tint" + t)), true);
@@ -96,7 +152,7 @@ public class JetCockpitBlock extends UnitBlock implements WrenchUse {
         Direction face = direction.getOpposite();
         Direction facing = state.getValue(FACING);
         Direction mount = Machines.mount(state);
-        if (be.deck()) return face == Machines.dirToWorld(facing, mount, Direction.DOWN) ? be.signal(JetCockpitBlockEntity.AX_THROTTLE) : 0;
+        if (be.deck() || modular) return face == Machines.dirToWorld(facing, mount, Direction.DOWN) ? be.signal(JetCockpitBlockEntity.AX_THROTTLE) : 0;
         if (face == Machines.dirToWorld(facing, mount, Direction.WEST)) return be.signal(JetCockpitBlockEntity.AX_PITCH);
         if (face == Machines.dirToWorld(facing, mount, Direction.EAST)) return be.signal(JetCockpitBlockEntity.AX_ROLL);
         if (face == Machines.dirToWorld(facing, mount, Direction.DOWN)) return be.signal(JetCockpitBlockEntity.AX_YAW);
@@ -106,7 +162,7 @@ public class JetCockpitBlock extends UnitBlock implements WrenchUse {
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext ctx, List<Component> tip, TooltipFlag flag) {
-        tip.add(Component.translatable(deck ? "tooltip.wmd.flight_deck" : tandem ? "tooltip.wmd.jet_cockpit_tandem" : "tooltip.wmd.jet_cockpit").withStyle(ChatFormatting.GRAY));
+        tip.add(Component.translatable(b2 ? "tooltip.wmd.mod_b2_front" : modular ? (tandem ? "tooltip.wmd.mod_cockpit_tandem" : nighthawk ? "tooltip.wmd.mod_cockpit_nighthawk" : "tooltip.wmd.mod_cockpit_hull") : deck ? "tooltip.wmd.flight_deck" : tandem ? "tooltip.wmd.jet_cockpit_tandem" : "tooltip.wmd.jet_cockpit").withStyle(ChatFormatting.GRAY));
         tip.add(Component.translatable("tooltip.wmd.jet_cockpit.keys").withStyle(ChatFormatting.DARK_GRAY));
         if (!SableBridge.loaded()) tip.add(Component.translatable("tooltip.wmd.needs_sable").withStyle(ChatFormatting.RED));
     }

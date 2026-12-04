@@ -30,13 +30,15 @@ public final class AccessTerminalPayloads {
     static final int MAX_ROWS = 400, COOLDOWN = 3;
     static final double REACH = 8.0;
 
-    static final int REFRESH = 0, ADD = 1, REMOVE = 2, LEVEL = 3, SCOPE = 4, TOGGLE = 5, ALL_MACHINES = 6, PUBLIC = 7;
+    static final int REFRESH = 0, ADD = 1, REMOVE = 2, LEVEL = 3, SCOPE = 4, TOGGLE = 5, ALL_MACHINES = 6, PUBLIC = 7, ZONE_ADD = 8, ZONE_REMOVE = 9, ZONE_RADIUS = 10;
 
     public record PRow(String id, String name, int level, boolean all, List<Integer> chosen) {}
 
     public record MRow(String key, String block, int x, int y, int z, String dim, boolean pub, boolean craft) {}
 
-    public record State(BlockPos pos, String owner, List<PRow> players, List<MRow> machines, int total) implements CustomPacketPayload {
+    public record ZRow(String dim, int x, int z, int r) {}
+
+    public record State(BlockPos pos, String owner, List<PRow> players, List<MRow> machines, int total, List<ZRow> zones) implements CustomPacketPayload {
         public static final Type<State> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "access_state"));
         public static final StreamCodec<FriendlyByteBuf, State> STREAM_CODEC = StreamCodec.of((buf, s) -> {
             buf.writeBlockPos(s.pos()); buf.writeUtf(s.owner(), 32);
@@ -52,6 +54,8 @@ public final class AccessTerminalPayloads {
                 buf.writeUtf(m.dim(), 64); buf.writeBoolean(m.pub()); buf.writeBoolean(m.craft());
             }
             buf.writeVarInt(s.total());
+            buf.writeVarInt(s.zones().size());
+            for (ZRow z : s.zones()) { buf.writeUtf(z.dim(), 64); buf.writeVarInt(z.x()); buf.writeVarInt(z.z()); buf.writeVarInt(z.r()); }
         }, buf -> {
             BlockPos pos = buf.readBlockPos(); String owner = buf.readUtf(32);
             int np = Math.min(buf.readVarInt(), AccessStore.MAX_GRANTS);
@@ -67,7 +71,11 @@ public final class AccessTerminalPayloads {
             List<MRow> ms = new ArrayList<>();
             for (int i = 0; i < nm; i++)
                 ms.add(new MRow(buf.readUtf(128), buf.readUtf(96), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readUtf(64), buf.readBoolean(), buf.readBoolean()));
-            return new State(pos, owner, ps, ms, buf.readVarInt());
+            int total = buf.readVarInt();
+            int nz = Math.min(buf.readVarInt(), AccessStore.MAX_ZONES);
+            List<ZRow> zs = new ArrayList<>();
+            for (int i = 0; i < nz; i++) zs.add(new ZRow(buf.readUtf(64), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
+            return new State(pos, owner, ps, ms, total, zs);
         });
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
@@ -104,6 +112,7 @@ public final class AccessTerminalPayloads {
             Map<UUID, AccessStore.Grant> grants = st.grantsOf(owner);
             UUID who = parse(p.a());
             AccessStore.Grant g = who == null ? null : grants.get(who);
+            if (p.action() >= ZONE_ADD && !VnBridge.present()) return;
             switch (p.action()) {
                 case ADD -> { lookUp(sp, p.pos(), p.a().trim()); return; }
                 case REMOVE -> { if (who != null) grants.remove(who); }
@@ -113,6 +122,20 @@ public final class AccessTerminalPayloads {
                 case ALL_MACHINES -> { if (g != null) { g.machines.clear(); if (p.v() != 0) g.machines.addAll(st.machinesOf(owner).keySet()); } }
                 case PUBLIC -> {
                     if (st.machinesOf(owner).containsKey(p.b())) { var pubs = st.publicsOf(owner); if (!pubs.remove(p.b())) pubs.add(p.b()); }
+                }
+                case ZONE_ADD -> {
+                    var zs = st.zonesOf(owner);
+                    if (zs.size() < AccessStore.MAX_ZONES) zs.add(new AccessStore.Zone(sp.level().dimension().location().toString(), (int) Math.round(sp.getX()), (int) Math.round(sp.getZ()), AccessStore.ZONE_R_DEFAULT));
+                }
+                case ZONE_REMOVE -> { var zs = st.zonesOf(owner); if (p.v() >= 0 && p.v() < zs.size()) zs.remove(p.v()); }
+                case ZONE_RADIUS -> {
+                    var zs = st.zonesOf(owner);
+                    int d = 0;
+                    try { d = Integer.parseInt(p.a().trim()); } catch (NumberFormatException e) { d = 0; }
+                    if (p.v() >= 0 && p.v() < zs.size()) {
+                        AccessStore.Zone z = zs.get(p.v());
+                        zs.set(p.v(), new AccessStore.Zone(z.dim(), z.x(), z.z(), Math.max(AccessStore.ZONE_R_MIN, Math.min(AccessStore.ZONE_R_MAX, z.r() + Math.max(-1000, Math.min(1000, d))))));
+                    }
                 }
                 default -> { }
             }
@@ -198,6 +221,8 @@ public final class AccessTerminalPayloads {
             players.add(new PRow(e.getKey().toString(), e.getValue().name, e.getValue().level, e.getValue().all, ch));
         }
         t.setPlayers(players.size());
-        PacketDistributor.sendToPlayer(sp, new State(pos, t.getOwnerName(), players, rows, total));
+        List<ZRow> zr = new ArrayList<>();
+        for (AccessStore.Zone z : st.zonesOf(owner)) zr.add(new ZRow(z.dim().contains(":") ? z.dim().substring(z.dim().indexOf(':') + 1) : z.dim(), z.x(), z.z(), z.r()));
+        PacketDistributor.sendToPlayer(sp, new State(pos, t.getOwnerName(), players, rows, total, zr));
     }
 }

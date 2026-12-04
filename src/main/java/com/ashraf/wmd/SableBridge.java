@@ -65,6 +65,13 @@ public final class SableBridge {
         return new ControlSurfaceBlock(p);
     }
 
+    public static ModWingBlock newModWing(net.minecraft.world.level.block.state.BlockBehaviour.Properties p, ModWingBlock.Kind kind) {
+        if (loaded() && !failed) {
+            try { return SableWings.modWing(p, kind); } catch (Throwable t) { fail(t); }
+        }
+        return new ModWingBlock(p, kind);
+    }
+
     public static PumpJetBlockEntity newPumpJet(BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
         if (loaded() && !failed) {
             try { return SableEngines.pumpJet(pos, state); } catch (Throwable t) { fail(t); }
@@ -339,6 +346,11 @@ public final class SableBridge {
         try { return SableShips.countBlocks(level, shipId, SableShips::liftProvider); } catch (Throwable t) { fail(t); return 0; }
     }
 
+    public static double[] liftPlates(ServerLevel level, UUID shipId) {
+        if (level == null || shipId == null || !active()) return new double[] { 0.0, 0.0 };
+        try { return SableShips.liftPlates(level, shipId); } catch (Throwable t) { fail(t); return new double[] { 0.0, 0.0 }; }
+    }
+
     public static boolean isOnShip(Level level, BlockPos pos) {
         if (level == null || pos == null || !active()) return false;
         try { return SableShips.onShip(level, pos); } catch (Throwable t) { fail(t); return false; }
@@ -402,7 +414,17 @@ public final class SableBridge {
 
     public static UUID assembleShip(ServerLevel level, BlockPos anchor, List<BlockPos> blocks, String name) {
         if (level == null || blocks == null || blocks.isEmpty() || !active()) return null;
-        try { return SableDebris.assembleShip(level, anchor, blocks, name); } catch (Throwable t) { fail(t); return null; }
+
+        for (BlockPos p : blocks) if (level.isOutsideBuildHeight(p)) {
+            Wmd.LOGGER.warn("Ship assembly refused: {} is outside the world's build height ({} .. {})", p.toShortString(), level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
+            return null;
+        }
+        try { return SableDebris.assembleShip(level, anchor, blocks, name); }
+        catch (LinkageError t) { fail(t); return null; }
+        catch (Throwable t) {
+            Wmd.LOGGER.error("Ship assembly '{}' failed at {} ({} blocks): this craft was not assembled", name, anchor.toShortString(), blocks.size(), t);
+            return null;
+        }
     }
 
     public static boolean debrisPush(ServerLevel level, UUID id, Vec3 vel, Vec3 offset) {
@@ -438,6 +460,11 @@ public final class SableBridge {
     public static boolean debrisRemove(ServerLevel level, UUID id) {
         if (level == null || id == null || !debrisActive()) return false;
         try { return SableDebris.remove(level, id); } catch (Throwable t) { debrisFail(t); return false; }
+    }
+
+    public static UUID debrisSplitFromShip(ServerLevel level, UUID parentShip, BlockPos anchor, List<BlockPos> blocks, Vec3 kickVel, Vec3 tumbleAng, long until) {
+        if (level == null || parentShip == null || anchor == null || blocks == null || blocks.isEmpty() || !debrisActive()) return null;
+        try { return SableDebris.splitFromShip(level, parentShip, anchor, blocks, kickVel, tumbleAng, until); } catch (Throwable t) { debrisFail(t); return null; }
     }
 
     public static boolean debrisRemnant(ServerLevel level, UUID id) {

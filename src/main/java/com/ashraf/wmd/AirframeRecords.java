@@ -143,6 +143,22 @@ public final class AirframeRecords extends SavedData {
 
     Rec previous(UUID ship) { Rec[] r = ships.get(ship); return r == null ? null : r[1]; }
 
+    static void refreshIfRecorded(ServerLevel sl, UUID ship) {
+        if (sl == null || ship == null) return;
+        AirframeRecords d = get(sl.getServer());
+        Rec old = d.now(ship);
+        if (old == null) return;
+        Rec r = capture(sl, ship);
+        if (r == null) return;
+        r.owner = old.owner;
+        r.by = old.by;
+        r.byName = old.byName;
+        r.name = old.name;
+        r.time = System.currentTimeMillis();
+        d.ships.put(ship, new Rec[] { r, old });
+        d.setDirty();
+    }
+
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag l = new ListTag();
@@ -234,6 +250,11 @@ public final class AirframeRecords extends SavedData {
             if (be instanceof AirEngineBlockEntity ae && ae.damageable() && ae.hp() < Balance.ENGINE_HP) {
                 st[i] = DAMAGED;
                 hp.add(i); hp.add(ae.hp());
+                continue;
+            }
+            if (be instanceof ModWingBlockEntity mw && mw.hp() < mw.kind.maxHp) {
+                st[i] = DAMAGED;
+                hp.add(i); hp.add(Math.round(mw.hp() * 100.0F / Math.max(1, mw.kind.maxHp)));
                 continue;
             }
             CompoundTag rec = r.spec.getOrDefault(i, new CompoundTag()), now = specOf(be, reg);

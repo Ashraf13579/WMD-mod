@@ -73,7 +73,7 @@ public class AirStationBlockEntity extends ProcessUnitBlockEntity implements Own
         BombType b = AirStores.bomb(kind);
         if (b != null) return !rail && (!b.heavy || AirStores.pylonHeavy(b) && heavyRoom(heavyLen(kind)));
         if (kind == AirMissiles.HEAVY) return !rail && heavyRoom(heavyLen(kind));
-        return kind == AirMissiles.HEAT || kind == AirMissiles.RADAR || kind == AirMissiles.METEOR || kind == AirMissiles.AGM || (!rail && kind == AirMissiles.ARM) || (!rail && AirStores.isDrop(kind));
+        return kind == AirMissiles.HEAT || kind == AirMissiles.RADAR || kind == AirMissiles.METEOR || kind == AirMissiles.AGM || kind == AirMissiles.AGM_FF || (!rail && kind == AirMissiles.ARM) || (!rail && AirStores.isDrop(kind));
     }
 
     private java.util.List<BlockPos> heavyCells(double length) {
@@ -241,12 +241,27 @@ public class AirStationBlockEntity extends ProcessUnitBlockEntity implements Own
             target = null;
             lock = null;
         }
+        if (loaded == AirMissiles.AGM_FF) {
+            UUID[] track = TargetingPodBlockEntity.trackAboard(sl, ship);
+            if (track == null) return AirMissiles.NO_TRACK;
+            if (!ShipPower.draw(this, sl, ship, Balance.STATION_LAUNCH_FE)) return "no charge in the power core";
+            SableBridge.ShipInfo info = SableBridge.shipInfo(sl, ship);
+            Vec3 speed = info == null ? Vec3.ZERO : ShipDefence.velocity(sl, info);
+            String why = AirMissiles.refinedShot(AirStores.refined(loaded, storeFreq), () -> AirMissiles.fireSeeker(sl, getOwner(), from, dir, speed, ship, track[0], track[1], null));
+            if (why != null) return why;
+            firedKind = loaded;
+            spendOne();
+            fireAt = now;
+            if (!rail) { playOnce(sl, WmdSounds.PYLON_EJECT.get(), Balance.SND_MECH, 1.0F); pylonFx(sl); }
+            sync();
+            return null;
+        }
         if (loaded == AirMissiles.AGM) {
             boolean gps = AirStations.agmGps(ship);
             String[] lbl = { "" };
             int spot = gps ? -1 : AirStations.agmSpot(sl, getOwner(), from, dir);
             Vec3 gp = gps ? AirStations.gpsPoint(sl, getOwner(), ship, from, dir, lbl) : null;
-            if (gps ? gp == null : spot < 0) return gps ? "no GPS target (pod spot, laser spot or command center target)" : "no laser spot ahead (designate one: targeting pod, laser tripod)";
+            if (gps ? gp == null : spot < 0) return gps ? "no GPS target (pod spot, typed X Z, laser spot or command center target)" : "no laser spot ahead (designate one: targeting pod, laser tripod)";
             if (!ShipPower.draw(this, sl, ship, Balance.STATION_LAUNCH_FE)) return "no charge in the power core";
             SableBridge.ShipInfo si = SableBridge.shipInfo(sl, ship);
             Vec3 cv = si == null ? Vec3.ZERO : ShipDefence.velocity(sl, si);

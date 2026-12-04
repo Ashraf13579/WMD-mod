@@ -35,7 +35,7 @@ public class LandingGearRenderer implements BlockEntityRenderer<LandingGearBlock
 
     @Override public AABB getRenderBoundingBox(LandingGearBlockEntity be) { return of(be).getRenderBoundingBox(be).inflate(1.0); }
     @Override public boolean shouldRenderOffScreen(LandingGearBlockEntity be) { return true; }
-    @Override public int getViewDistance() { return 192; }
+    @Override public int getViewDistance() { return Balance.JET_VIEW_DISTANCE; }
 
     static final class Look extends StagedUnitRenderer<LandingGearBlockEntity> {
         private final Set<String> attach;

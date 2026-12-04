@@ -81,9 +81,10 @@ public class CraftShieldBlockEntity extends ProcessUnitBlockEntity implements Ow
 
     @Override
     protected boolean work() {
+        if (level != null && level.getGameTime() % 40 == 0 && getBlockState().getBlock() instanceof CraftShieldBlock shield) shield.ghostParts(level, worldPosition, getBlockState());
         if (!(level instanceof ServerLevel sl)) return false;
         long now = sl.getGameTime();
-        boolean s = sl.hasNeighborSignal(worldPosition) || sl.hasNeighborSignal(worldPosition.above());
+        boolean s = playerSignal(sl, worldPosition) || playerSignal(sl, worldPosition.above());
         if (s && !sig) setOn(!on);
         sig = s;
         UUID sh = SableBridge.shipIdAt(sl, worldPosition);
@@ -117,8 +118,20 @@ public class CraftShieldBlockEntity extends ProcessUnitBlockEntity implements Ow
         if (Math.abs(p - pct) >= 2 || (p == 0) != (pct == 0)) { pct = p; sync(); }
     }
 
+    private static boolean playerSignal(ServerLevel sl, BlockPos pos) {
+        for (Direction d : Direction.values()) {
+            BlockPos n = pos.relative(d);
+            net.minecraft.world.level.block.Block b = sl.getBlockState(n).getBlock();
+            if (b instanceof LandingGearBlock || b instanceof JetCockpitBlock || b instanceof MachinePartBlock || b instanceof MachineBlock) continue;
+            if (sl.getSignal(n, d) > 0) return true;
+        }
+        return false;
+    }
+
     private void stop(ServerLevel sl, boolean cool, int st) {
         boolean was = riseAt >= 0;
+        if (was && state == ST_UP && st != ST_UP)
+            Wmd.LOGGER.info("[craft shield] {} generator {} dropped the bubble: {}", ship, worldPosition.toShortString(), detailState(st));
         if (was) {
             if (ship != null) CraftShield.dropped(sl, ship, worldPosition);
             playOnce(sl, WmdSounds.HATCH_OPEN.get(), Balance.SND_MECH, 0.8F);
@@ -175,9 +188,13 @@ public class CraftShieldBlockEntity extends ProcessUnitBlockEntity implements Ow
     @Override protected List<String> labelKeys() { return List.of(); }
     @Override protected int rateMbPerTick() { return Balance.CSH_FE; }
 
+    private static final String[] STATE_NAMES = { "off", "rising", "UP", "cooling down", "no power (core under the floor)", "craft too big for a bubble", "not on a craft", "EMP jammed" };
+
+    private String detailState(int st) { return STATE_NAMES[Mth.clamp(st, 0, STATE_NAMES.length - 1)] + ", core " + pct + " %"; }
+
     @Override
     protected String detail() {
-        String[] n = { "off", "rising", "UP", "cooling down", "no power (core under the floor)", "craft too big for a bubble", "not on a craft", "EMP jammed" };
+        String[] n = STATE_NAMES;
         return (on ? "on" : "off") + ", " + n[Mth.clamp(state, 0, n.length - 1)] + ", core " + pct + " %"
                 + (level instanceof ServerLevel sl ? ", " + CraftShield.count(sl) + " bubbles up in this dimension" : "");
     }
@@ -200,6 +217,11 @@ public class CraftShieldBlockEntity extends ProcessUnitBlockEntity implements Ow
         be.spin += Balance.CSH_RING_SPIN * be.spinF;
         if (be.spin > 3600.0F) { be.spin -= 3600.0F; be.prevSpin -= 3600.0F; }
     }
+
+    float openShown(float pt) { return ease(Mth.clamp((prevStage + (stage - prevStage) * pt) / Balance.CSH_RISE_TICKS / 0.45F, 0.0F, 1.0F)); }
+    float riseShown(float pt) { return ease(Mth.clamp(((prevStage + (stage - prevStage) * pt) / Balance.CSH_RISE_TICKS - 0.3F) / 0.3F, 0.0F, 1.0F)); }
+    float spinShown(float pt) { return (float) Math.toRadians(prevSpin + (spin - prevSpin) * pt); }
+    boolean upShown() { return state == ST_UP; }
 
     @Override
     public void ccAnimate(CcBones model, double tt, float pt) {

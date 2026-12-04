@@ -115,6 +115,11 @@ public final class CraftShield {
         double pad = Balance.CSH_PAD;
         b.cx = (pb[0] + pb[3] + 1) * 0.5; b.cy = (pb[1] + pb[4] + 1) * 0.5; b.cz = (pb[2] + pb[5] + 1) * 0.5;
         b.ax = (pb[3] - pb[0] + 1) * 0.5 + pad; b.ay = (pb[4] - pb[1] + 1) * 0.5 + pad; b.az = (pb[5] - pb[2] + 1) * 0.5 + pad;
+        Vec3[] jet = JetDamage.frameBubble(sl, b.ship);
+        if (jet != null) {
+            b.cx = jet[0].x; b.cy = jet[0].y; b.cz = jet[0].z;
+            b.ax = jet[1].x; b.ay = jet[1].y; b.az = jet[1].z;
+        }
         b.tooBig = Math.max(b.ax, Math.max(b.ay, b.az)) > Balance.CSH_MAX_HALF;
         b.wr = Math.max(b.ax, Math.max(b.ay, b.az)) + 1.0;
         Vec3 w = SableBridge.toWorld(sl, new Vec3(b.cx, b.cy, b.cz));
@@ -322,6 +327,18 @@ public final class CraftShield {
         CraftShieldPayload p = new CraftShieldPayload(b.ship, kind, (float) b.cx, (float) b.cy, (float) b.cz, (float) b.ax, (float) b.ay, (float) b.az,
                 (float) u.x, (float) u.y, (float) u.z, b.pct, power);
         PacketDistributor.sendToPlayersNear(sl, null, b.wc.x, b.wc.y, b.wc.z, Balance.CSH_FX_RANGE + b.wr, p);
+    }
+
+    static void showOn(ServerLevel sl, UUID ship, Vec3 centre, Vec3 half, int kind, Vec3 at, int pct) {
+        Bubble b = new Bubble(ship, sl.dimension());
+        b.cx = centre.x; b.cy = centre.y; b.cz = centre.z;
+        b.ax = half.x; b.ay = half.y; b.az = half.z;
+        b.wr = Math.max(b.ax, Math.max(b.ay, b.az)) + 1.0;
+        Vec3 w = SableBridge.toWorld(sl, centre);
+        if (w == null) return;
+        b.wc = w;
+        b.pct = pct;
+        fxFor(sl, b, kind, at, 1.0F);
     }
 
     @SubscribeEvent

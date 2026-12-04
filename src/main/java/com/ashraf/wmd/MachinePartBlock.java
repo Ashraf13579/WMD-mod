@@ -21,10 +21,12 @@ public class MachinePartBlock extends BaseEntityBlock implements net.minecraft.w
     public static final MapCodec<MachinePartBlock> CODEC = simpleCodec(MachinePartBlock::new);
     private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 9, 16);
 
-    public MachinePartBlock(Properties properties) { super(properties); registerDefaultState(stateDefinition.any().setValue(Waterlog.W, false)); }
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty GHOST = net.minecraft.world.level.block.state.properties.BooleanProperty.create("ghost");
+
+    public MachinePartBlock(Properties properties) { super(properties); registerDefaultState(stateDefinition.any().setValue(Waterlog.W, false).setValue(GHOST, false)); }
 
     @Override
-    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder) { builder.add(Waterlog.W); }
+    protected void createBlockStateDefinition(net.minecraft.world.level.block.state.StateDefinition.Builder<Block, BlockState> builder) { builder.add(Waterlog.W, GHOST); }
 
     @Override
     protected net.minecraft.world.level.material.FluidState getFluidState(BlockState state) {
@@ -57,6 +59,7 @@ public class MachinePartBlock extends BaseEntityBlock implements net.minecraft.w
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (state.getValue(GHOST)) return net.minecraft.world.phys.shapes.Shapes.empty();
         BlockPos vc = level.getBlockEntity(pos) instanceof MachinePartBlockEntity be ? be.validController(level) : null;
         if (vc != null && level.getBlockState(vc).getBlock() instanceof MachineBlock mb) {
             BlockState cs = level.getBlockState(vc);

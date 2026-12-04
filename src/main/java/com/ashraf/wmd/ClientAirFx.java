@@ -73,7 +73,7 @@ public final class ClientAirFx {
             Entity veh = me == null ? null : me.getVehicle();
             if (me != null && cam.distanceTo(p.a()) < 6.0 && (veh == null || veh instanceof EjectionSeatEntity || veh instanceof CockpitSeatEntity)) { shake(now, 14, 1.4F, p.a(), 30.0); flash = 1.0F; }
             for (int i = 0; i < 18; i++)
-                level.addParticle(ParticleTypes.LARGE_SMOKE, p.a().x, p.a().y + 0.3, p.a().z, (level.random.nextDouble() - 0.5) * 0.5, level.random.nextDouble() * 0.25, (level.random.nextDouble() - 0.5) * 0.5);
+                level.addParticle(WmdParticles.TRAIL_SMOKE.get(), p.a().x, p.a().y + 0.3, p.a().z, (level.random.nextDouble() - 0.5) * 0.5, level.random.nextDouble() * 0.25, (level.random.nextDouble() - 0.5) * 0.5);
         } else if (p.kind() == AirFxPayload.WIRE) {
             if (me != null && me.getVehicle() != null && cam.distanceTo(p.c()) < 16.0) shake(now, 14, (float) Math.min(1.1, p.power() / 45.0), p.c(), 30.0);
         } else if (p.kind() == AirFxPayload.CATAPULT) {
@@ -113,8 +113,8 @@ public final class ClientAirFx {
         for (int i = 0; i < n; i++) {
             double vx = rnd.nextGaussian() * 0.5 * k, vy = 0.3 + rnd.nextDouble() * 0.7 * k, vz = rnd.nextGaussian() * 0.5 * k;
             if (ground && !hit.isAir()) level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, hit), a.x, a.y + 0.5, a.z, vx, vy, vz);
-            else level.addParticle(ParticleTypes.LAVA, a.x, a.y, a.z, vx, vy, vz);
-            if (i % 2 == 0) level.addAlwaysVisibleParticle(ParticleTypes.LARGE_SMOKE, true, a.x, a.y + 0.5, a.z, vx * 0.4, vy * 0.3, vz * 0.4);
+            else level.addParticle(WmdParticles.ROCKET_FLAME.get(), a.x, a.y, a.z, vx, vy, vz);
+            if (i % 2 == 0) level.addAlwaysVisibleParticle(WmdParticles.TRAIL_SMOKE.get(), true, a.x, a.y + 0.5, a.z, vx * 0.4, vy * 0.3, vz * 0.4);
         }
     }
 
@@ -156,9 +156,9 @@ public final class ClientAirFx {
                     if (age > Balance.AIRFX_CRASH_SMOKE) { it.remove(); continue; }
                     double fade = 1.0 - age / (double) Balance.AIRFX_CRASH_SMOKE;
                     if (rnd.nextDouble() < 0.35 + 0.6 * fade)
-                        level.addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, true, p.a().x + rnd.nextGaussian() * 0.8, p.a().y + 0.5, p.a().z + rnd.nextGaussian() * 0.8,
+                        level.addAlwaysVisibleParticle(WmdParticles.TRAIL_SMOKE.get(), true, p.a().x + rnd.nextGaussian() * 0.8, p.a().y + 0.5, p.a().z + rnd.nextGaussian() * 0.8,
                                 0.0, 0.05 + 0.04 * fade, 0.0);
-                    if (age < 60 && rnd.nextDouble() < 0.5) level.addParticle(ParticleTypes.FLAME, p.a().x + rnd.nextGaussian(), p.a().y + 0.3, p.a().z + rnd.nextGaussian(), 0.0, 0.04, 0.0);
+                    if (age < 60 && rnd.nextDouble() < 0.5) level.addParticle(WmdParticles.ROCKET_FLAME.get(), p.a().x + rnd.nextGaussian(), p.a().y + 0.3, p.a().z + rnd.nextGaussian(), 0.0, 0.04, 0.0);
                 }
                 case AirFxPayload.WIRE -> {
                     if (age > WIRE_LIFE) { it.remove(); continue; }
@@ -166,26 +166,26 @@ public final class ClientAirFx {
                     if (box != null && age < 22) {
                         double k = Math.min(1.0, p.power() / 40.0) * (1.0 - age / 22.0);
                         for (int i = 0; i < 1 + (int) (3 * k); i++)
-                            level.addParticle(ParticleTypes.CLOUD, box[0] + rnd.nextDouble() * (box[3] - box[0]), box[1] + 0.2, box[2] + rnd.nextDouble() * (box[5] - box[2]), 0.0, 0.03, 0.0);
+                            level.addParticle(WmdParticles.TRAIL_SMOKE.get(), box[0] + rnd.nextDouble() * (box[3] - box[0]), box[1] + 0.2, box[2] + rnd.nextDouble() * (box[5] - box[2]), 0.0, 0.03, 0.0);
                     }
                 }
                 case AirFxPayload.CATAPULT -> {
                     if (age > CAT_LIFE) { it.remove(); continue; }
                     Vec3 back = p.a().subtract(p.b().subtract(p.a()).normalize().scale(5.0));
                     if (age < 30) for (int i = 0; i < 3; i++)
-                        level.addParticle(ParticleTypes.CLOUD, back.x + rnd.nextGaussian() * 0.6, back.y + 0.5, back.z + rnd.nextGaussian() * 0.6, rnd.nextGaussian() * 0.04, 0.25 + rnd.nextDouble() * 0.2, rnd.nextGaussian() * 0.04);
+                        level.addParticle(WmdParticles.TRAIL_SMOKE.get(), back.x + rnd.nextGaussian() * 0.6, back.y + 0.5, back.z + rnd.nextGaussian() * 0.6, rnd.nextGaussian() * 0.04, 0.25 + rnd.nextDouble() * 0.2, rnd.nextGaussian() * 0.04);
                     if (age > 10 && rnd.nextDouble() < 0.6) {
                         double s = rnd.nextDouble() * f.reached;
                         Vec3 d = p.b().subtract(p.a());
                         double len = Math.max(1.0, d.length());
                         Vec3 q = p.a().add(d.scale(s / len));
-                        level.addParticle(ParticleTypes.CLOUD, q.x, q.y, q.z, 0.0, 0.02, 0.0);
+                        level.addParticle(WmdParticles.TRAIL_SMOKE.get(), q.x, q.y, q.z, 0.0, 0.02, 0.0);
                     }
                 }
                 case AirFxPayload.BREACH -> {
                     if (age > 44) { it.remove(); continue; }
                     if (f.ground && age < 26) for (int i = 0; i < 4; i++)
-                        level.addParticle(ParticleTypes.SPLASH, p.a().x + rnd.nextGaussian() * 0.8, f.groundY + 0.2, p.a().z + rnd.nextGaussian() * 0.8, rnd.nextGaussian() * 0.15, 0.8 + rnd.nextDouble() * 0.8, rnd.nextGaussian() * 0.15);
+                        level.addParticle(WmdParticles.WATER_SPRAY.get(), p.a().x + rnd.nextGaussian() * 0.8, f.groundY + 0.2, p.a().z + rnd.nextGaussian() * 0.8, rnd.nextGaussian() * 0.15, 0.8 + rnd.nextDouble() * 0.8, rnd.nextGaussian() * 0.15);
                     if (age < 20) level.addParticle(ParticleTypes.BUBBLE_COLUMN_UP, p.a().x + rnd.nextGaussian(), p.a().y, p.a().z + rnd.nextGaussian(), 0.0, 0.3, 0.0);
                 }
                 case AirFxPayload.AIR_BURST -> {
@@ -193,10 +193,11 @@ public final class ClientAirFx {
                 }
                 case AirFxPayload.ROD_RING -> { if (age > Balance.AAM_ROD_FX_LIFE) it.remove(); }
                 case AirFxPayload.FUEL_FIRE -> {
-                    if (age > Balance.CRASH_FIRE_SMOKE) { it.remove(); continue; }
-                    if (age < Balance.CRASH_FIRE_BURN && rnd.nextDouble() < 0.35) {
+
+                    if (age > (f.ground ? Balance.CRASH_FIRE_SMOKE : Balance.CRASH_FIRE_BALL)) { it.remove(); continue; }
+                    if (f.ground && age < Balance.CRASH_FIRE_BURN && rnd.nextDouble() < 0.35) {
                         double y = f.ground ? f.groundY + 0.3 : p.a().y;
-                        level.addParticle(ParticleTypes.LAVA, p.a().x + rnd.nextGaussian() * 1.2, y, p.a().z + rnd.nextGaussian() * 1.2, 0.0, 0.0, 0.0);
+                        level.addParticle(WmdParticles.ROCKET_FLAME.get(), p.a().x + rnd.nextGaussian() * 1.2, y, p.a().z + rnd.nextGaussian() * 1.2, 0.0, 0.05, 0.0);
                     }
                 }
                 default -> { if (age > 40) it.remove(); }
@@ -428,6 +429,7 @@ public final class ClientAirFx {
             ring(glow, cam, a.x, a.y + 0.15, a.z, size * (0.8 + 2.4 * Math.sqrt(u)), 0.8 + 1.4 * u, 1.0F, 0.5F, 0.15F, (float) (0.7 * (1.0 - u)), 36);
             g = true;
         }
+        if (!f.ground) return new boolean[] { g, s };
 
         if (age < Balance.CRASH_FIRE_BURN) {
             float fade = (float) Math.min(1.0, (Balance.CRASH_FIRE_BURN - age) / 60.0) * (float) Math.min(1.0, age / 8.0);
@@ -552,7 +554,7 @@ public final class ClientAirFx {
                 for (int i = 0; i < 30; i++) {
                     double v = 0.2 + rnd.nextDouble() * 0.5;
                     if (wet) level.addParticle(ParticleTypes.BUBBLE, a.x, a.y, a.z, d.x * v + rnd.nextGaussian() * 0.08, d.y * v + rnd.nextGaussian() * 0.08 + 0.05, d.z * v + rnd.nextGaussian() * 0.08);
-                    else if (i % 3 == 0) level.addParticle(ParticleTypes.CLOUD, a.x, a.y, a.z, d.x * v * 0.5, 0.02, d.z * v * 0.5);
+                    else if (i % 3 == 0) level.addParticle(WmdParticles.TRAIL_SMOKE.get(), a.x, a.y, a.z, d.x * v * 0.5, 0.02, d.z * v * 0.5);
                 }
             }
             case AirFxPayload.BREACH -> {
@@ -571,27 +573,27 @@ public final class ClientAirFx {
                 shake(now, 8, 0.6F, a, 24.0);
                 BlockState iron = net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState();
                 for (int i = 0; i < 18; i++) level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, iron), a.x, a.y, a.z, rnd.nextGaussian() * 0.25, 0.2 + rnd.nextDouble() * 0.3, rnd.nextGaussian() * 0.25);
-                for (int i = 0; i < 8; i++) level.addParticle(ParticleTypes.LARGE_SMOKE, a.x, a.y, a.z, rnd.nextGaussian() * 0.05, 0.05, rnd.nextGaussian() * 0.05);
+                for (int i = 0; i < 8; i++) level.addParticle(WmdParticles.TRAIL_SMOKE.get(), a.x, a.y, a.z, rnd.nextGaussian() * 0.05, 0.05, rnd.nextGaussian() * 0.05);
             }
             case AirFxPayload.PYLON -> {
-                for (int i = 0; i < 6; i++) level.addParticle(ParticleTypes.CLOUD, a.x, a.y - 0.3, a.z, rnd.nextGaussian() * 0.06, -0.08 - rnd.nextDouble() * 0.06, rnd.nextGaussian() * 0.06);
+
             }
             case AirFxPayload.ENGINE_HIT -> {
                 shake(now, 6, 0.3F, a, 16.0);
-                if (p.power() >= 3.0F) for (int i = 0; i < 20; i++) level.addAlwaysVisibleParticle(ParticleTypes.LARGE_SMOKE, true, a.x, a.y, a.z, rnd.nextGaussian() * 0.12, 0.05 + rnd.nextDouble() * 0.1, rnd.nextGaussian() * 0.12);
-                else for (int i = 0; i < 10; i++) level.addParticle(i % 2 == 0 ? ParticleTypes.FLAME : ParticleTypes.LAVA, a.x, a.y, a.z, rnd.nextGaussian() * 0.15, rnd.nextDouble() * 0.15, rnd.nextGaussian() * 0.15);
+                if (p.power() >= 3.0F) for (int i = 0; i < 20; i++) level.addAlwaysVisibleParticle(WmdParticles.TRAIL_SMOKE.get(), true, a.x, a.y, a.z, rnd.nextGaussian() * 0.12, 0.05 + rnd.nextDouble() * 0.1, rnd.nextGaussian() * 0.12);
+                else for (int i = 0; i < 10; i++) level.addParticle(i % 2 == 0 ? WmdParticles.ROCKET_FLAME.get() : WmdParticles.ROCKET_FLAME.get(), a.x, a.y, a.z, rnd.nextGaussian() * 0.15, rnd.nextDouble() * 0.15, rnd.nextGaussian() * 0.15);
             }
             case AirFxPayload.DIESEL -> {
                 boolean fire = p.power() >= 1.0F;
                 for (int i = 0; i < (fire ? 20 : 12); i++) {
                     if (wet) level.addParticle(ParticleTypes.BUBBLE, a.x, a.y, a.z, rnd.nextGaussian() * 0.1, 0.15 + rnd.nextDouble() * 0.1, rnd.nextGaussian() * 0.1);
-                    else level.addAlwaysVisibleParticle(fire && i % 2 == 0 ? ParticleTypes.CAMPFIRE_COSY_SMOKE : ParticleTypes.LARGE_SMOKE, true, a.x, a.y, a.z,
+                    else level.addAlwaysVisibleParticle(fire && i % 2 == 0 ? WmdParticles.TRAIL_SMOKE.get() : WmdParticles.TRAIL_SMOKE.get(), true, a.x, a.y, a.z,
                             rnd.nextGaussian() * 0.04, 0.08 + rnd.nextDouble() * (fire ? 0.12 : 0.06), rnd.nextGaussian() * 0.04);
                 }
             }
             case AirFxPayload.CRANE -> {
-                for (int i = 0; i < 8; i++) level.addParticle(ParticleTypes.POOF, a.x, a.y, a.z, rnd.nextGaussian() * 0.05, 0.03, rnd.nextGaussian() * 0.05);
-                if (p.power() < 1.0F) for (int i = 0; i < 6; i++) level.addParticle(ParticleTypes.CRIT, a.x, a.y + 0.3, a.z, rnd.nextGaussian() * 0.3, rnd.nextDouble() * 0.3, rnd.nextGaussian() * 0.3);
+                for (int i = 0; i < 8; i++) level.addParticle(WmdParticles.TRAIL_SMOKE.get(), a.x, a.y, a.z, rnd.nextGaussian() * 0.05, 0.03, rnd.nextGaussian() * 0.05);
+                if (p.power() < 1.0F) for (int i = 0; i < 6; i++) level.addParticle(WmdParticles.VACUUM_SPARK.get(), a.x, a.y + 0.3, a.z, rnd.nextGaussian() * 0.3, rnd.nextDouble() * 0.3, rnd.nextGaussian() * 0.3);
             }
             default -> {}
         }

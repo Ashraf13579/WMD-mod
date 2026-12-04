@@ -19,6 +19,8 @@ public final class ApPayloads {
 
     public static final int OPEN = 0, SET = 1, ENGAGE = 2, QUICK = 3, OFF = 4, HERE = 5, HOME_MAP = 6, HOME_HERE = 7, HOME_CLEAR = 8;
 
+    public static final int PHOTO = 9;
+
     private static final Map<UUID, int[]> LAST = Statics.server(new HashMap<>());
 
     public record Ask(BlockPos cockpit, int op, int arg, CompoundTag data) implements CustomPacketPayload {

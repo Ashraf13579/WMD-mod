@@ -17,16 +17,38 @@ public class JetEngineRenderer implements BlockEntityRenderer<JetEngineBlockEnti
 
     private final Map<String, CopycatUnitRenderer<JetEngineBlockEntity>> byMesh = new HashMap<>();
 
-    private CopycatUnitRenderer<JetEngineBlockEntity> of(JetEngineBlockEntity be) {
+    private final Map<String, CopycatUnitRenderer<JetEngineBlockEntity>> fittedByMesh = new HashMap<>();
 
-        return byMesh.computeIfAbsent(be.meshName(), m -> new CopycatUnitRenderer<>(m, 1, 9, null));
+    private CopycatUnitRenderer<JetEngineBlockEntity> buried;
+
+    private static boolean buried(JetEngineBlockEntity be) {
+        return be.getLevel() != null && ModWingBlock.buriedEngine(be.getLevel(), be.getBlockPos(), be.getBlockState());
+    }
+
+    private CopycatUnitRenderer<JetEngineBlockEntity> of(JetEngineBlockEntity be) {
+        if (buried(be)) {
+            if (buried == null) buried = new CopycatUnitRenderer<>(be.meshName(), 1, 9, null, bone -> true);
+            return buried;
+        }
+        if (be.getLevel() != null && ModWingBlock.fittedEngine(be.getLevel(), be.getBlockPos(), be.getBlockState(), be.meshName())) {
+            String mesh = be.meshName().replace("_bare", "");
+
+            String shown = ModWingBlock.nighthawkTail(be.getLevel(), be.getBlockPos(), be.getBlockState()) ? "fit_tail_nh" : "fit_tail";
+            return fittedByMesh.computeIfAbsent(mesh.equals("stealth_jet") ? mesh + "#" + shown : mesh, k -> new CopycatUnitRenderer<>(mesh, 1, 9, null,
+                    mesh.equals("stealth_jet")
+                            ? bone -> !bone.equals(shown)
+                            : bone -> bone.equals("housing") || bone.equals("inner") || bone.startsWith("fan")));
+        }
+
+        return byMesh.computeIfAbsent(be.meshName(), m -> new CopycatUnitRenderer<>(m, 1, 9, null,
+                m.equals("stealth_jet") ? bone -> bone.startsWith("fit_tail") : null));
     }
 
     @Override
     public void render(JetEngineBlockEntity be, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
-        of(be).render(be, partialTick, poseStack, buffers, light, overlay);
+        if (!JetFrames.covers(be)) of(be).render(be, partialTick, poseStack, buffers, light, overlay);
         float ab = be.abShown(partialTick), n1 = be.n1Shown();
-        if ((ab > 0.02F || n1 > 0.5F) && be.getLevel() != null) plume(be, ab, n1, partialTick, poseStack, buffers);
+        if ((ab > 0.02F || n1 > 0.5F) && be.getLevel() != null && !buried(be)) plume(be, ab, n1, partialTick, poseStack, buffers);
     }
 
     private static void plume(JetEngineBlockEntity be, float ab, float n1, float pt, PoseStack ps, MultiBufferSource buffers) {
@@ -45,6 +67,15 @@ public class JetEngineRenderer implements BlockEntityRenderer<JetEngineBlockEnti
             double[][] n = be.nozzlePlot(e);
             double cx = n[0][0] - bx, cy = n[0][1] - by, cz = n[0][2] - bz;
             double[] d = n[1], sv = new double[3], uv = new double[3];
+            float turned = JetFrames.swivel(be, pt);
+            if (turned > 0.001F) {
+                double[] w = JetFrames.swivelType(be).swivel;
+                double a = Math.toRadians(30.0 * turned), back = w[2] * Math.cos(a) + w[3] * Math.cos(2 * a) + w[4] * Math.cos(3 * a) - (w[2] + w[3] + w[4]);
+                double down = w[2] * Math.sin(a) + w[3] * Math.sin(2 * a) + w[4] * Math.sin(3 * a);
+                cx += d[0] * back; cy += d[1] * back - down; cz += d[2] * back;
+                double c3 = Math.cos(3 * a), s3 = Math.sin(3 * a);
+                d = new double[] { d[0] * c3, d[1] * c3 - s3, d[2] * c3 };
+            }
             frame(d, sv, uv);
             double seed = ei++ * 2.3 + (be.getBlockPos().asLong() & 15);
 
@@ -140,5 +171,5 @@ public class JetEngineRenderer implements BlockEntityRenderer<JetEngineBlockEnti
 
     @Override public AABB getRenderBoundingBox(JetEngineBlockEntity be) { return of(be).getRenderBoundingBox(be); }
     @Override public boolean shouldRenderOffScreen(JetEngineBlockEntity be) { return true; }
-    @Override public int getViewDistance() { return 192; }
+    @Override public int getViewDistance() { return Balance.JET_VIEW_DISTANCE; }
 }

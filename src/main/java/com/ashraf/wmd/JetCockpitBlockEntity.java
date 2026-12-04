@@ -7,7 +7,6 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -37,6 +36,12 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
     public static final int B_CLOAK = 1 << 23;
 
     public static final int B_SHIELD = 1 << 24;
+
+    public static final int B_EXTINGUISH = 1 << 26;
+
+    public static final int B_PODVIEW = 1 << 28, B_PODORBIT = 1 << 29;
+    private boolean podView, podArmed, podHeld, podOrbiting;
+    private long podKeysAt = Long.MIN_VALUE / 2;
     @Override public CompoundTag loadoutTag() { return loadout; }
     @Override public void setLoadoutTag(CompoundTag t) { loadout = t == null ? new CompoundTag() : t; setChanged(); }
 
@@ -44,12 +49,16 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
     public static final int TINT_SMOKE = 0, TINT_CLEAR = 1, TINT_GOLD = 2;
 
     public static final int B_FIRE = 1, B_FLARES = 2, B_RADAR = 4, B_LOCK = 8, B_EJECT = 16, B_LEAVE = 32, B_JAM = 64, B_CHECK = 128,
-            B_GEAR = 256, B_DESIG = 512, B_AGMMODE = 1024, B_HOVER = 2048, B_CHUTE = 4096, B_HOOK = 8192, B_HOOK_REL = 16384, B_REFUEL = 32768, B_JETTISON = 65536, B_STORES = 131072, B_RAMP = 262144, B_RAMP_DROP = 524288, B_TAILHOOK = 1 << 25, B_SLEW = 2097152;
+            B_GEAR = 256, B_DESIG = 512, B_AGMMODE = 1024, B_HOVER = 2048, B_CHUTE = 4096, B_HOOK = 8192, B_HOOK_REL = 16384, B_REFUEL = 32768, B_JETTISON = 65536, B_STORES = 131072, B_RAMP = 262144, B_RAMP_DROP = 524288, B_TAILHOOK = 1 << 25, B_SLEW = 2097152, B_PICKLE = 1 << 27;
 
     static final double SEAT_X = 0.0, SEAT_Y = 6.2 / 16.0, SEAT_Z0 = 5.4 / 16.0, SEAT_DZ = 2.0;
     static final float STICK_DEG = 12.0F, THROTTLE_PX = 6.0F, AB_PX = 7.2F, CANOPY_DEG = 34.0F;
 
     static final double FDK_SEAT_X = 1.0, FDK_SEAT_Y = 9.4 / 16.0, FDK_SEAT_Z = 7.6 / 16.0;
+
+    static final double MOD_SEAT_Y = 19.0 / 16.0, MOD_SEAT_Z = 12.0 / 16.0, MOD_STAND_X = 2.2, MOD_CANOPY_Y = 33.0 / 16.0, MOD_CANOPY_Z = 1.0;
+
+    static final double B2_SEAT_X = 0.45, B2_SEAT_Z = 9.0 / 16.0, B2_STAND_X = 3.2, B2_STAND_Y = 2.0, B2_CANOPY_Y = 34.3 / 16.0, B2_CANOPY_Z = 1.5 - 8.8 / 16.0;
     static final float YOKE_DEG = 10.0F, WHEEL_DEG = 60.0F, LEVER_DEG = 22.0F, PEDAL_DEG = 12.0F, WIPER_DEG = 80.0F;
 
     private final CopycatHull hull = new CopycatHull();
@@ -66,6 +75,8 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
     private long lastInput;
 
     private boolean brakeHeld, reverseHeld;
+    private boolean pickleUsed;
+    private long pickleAt = Long.MIN_VALUE / 2;
     private boolean gun;
 
     private int rktTurn;
@@ -123,18 +134,44 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
     boolean tandem() { return getBlockState().getBlock() instanceof JetCockpitBlock b && b.tandem; }
 
     boolean deck() { return getBlockState().getBlock() instanceof JetCockpitBlock b && b.deck; }
-    int seats() { return tandem() || deck() ? 2 : 1; }
+
+    boolean modular() { return getBlockState().getBlock() instanceof JetCockpitBlock b && b.modular; }
+
+    static final int KIT_HULL = 0, KIT_TANDEM = 1, KIT_NIGHTHAWK = 2, KIT_B2 = 3, KIT_SU34 = 4, KIT_SR71 = 5;
+    static final String[] KIT_MESH = { "mod_cockpit_hull", "mod_cockpit_tandem", "mod_cockpit_nighthawk", "mod_b2_front", "frame_su34", "frame_sr71" };
+
+    static boolean frameKit(int kit) { return kit >= KIT_SU34; }
+
+    AirframeType.Cabin cabin() { return framed ? frameType.cabin : null; }
+
+    private Vec3 cabinPoint(double x, double y, double gridZ) { return plotPoint(x, y, 1.0 - gridZ); }
+    int kit() { return getBlockState().getBlock() instanceof JetCockpitBlock b && b.modular ? (b.b2 ? KIT_B2 : b.tandem ? KIT_TANDEM : b.nighthawk ? KIT_NIGHTHAWK : KIT_HULL) : KIT_HULL; }
+
+    boolean b2() { return getBlockState().getBlock() instanceof JetCockpitBlock b && b.b2; }
+    int seats() { return tandem() || deck() || b2() ? 2 : 1; }
+
+    boolean hidesCrew() { return framedShown() && b2(); }
 
     boolean avionicsOn() { return avionics; }
     boolean ejected() { return ejected; }
 
     Vec3 seatPoint(int i) {
+        AirframeType.Cabin cab = cabin();
+        if (cab != null) return cabinPoint(i == 0 ? cab.seatSide() : -cab.seatSide(), cab.seatY() + (i == 1 ? cab.seatDy() : 0.0), cab.seatZ() + (i == 1 ? cab.seatDz() : 0.0));
         if (deck()) return plotPoint(i == 0 ? FDK_SEAT_X : -FDK_SEAT_X, FDK_SEAT_Y, FDK_SEAT_Z);
+        if (b2()) return plotPoint(i == 0 ? B2_SEAT_X : -B2_SEAT_X, MOD_SEAT_Y, B2_SEAT_Z);
+        if (modular() && tandem()) return plotPoint(SEAT_X, i == 0 ? MOD_SEAT_Y : MOD_SEAT_Y + 2.0 / 16.0, i == 0 ? 1.5 + 5.0 / 16.0 : 1.5 - 13.0 / 16.0);
+        if (modular()) return plotPoint(SEAT_X, MOD_SEAT_Y, MOD_SEAT_Z);
         double z = SEAT_Z0 + (tandem() && i == 0 ? SEAT_DZ : 0.0);
         return plotPoint(SEAT_X, SEAT_Y, z);
     }
 
     Vec3 standPoint(int i) {
+        AirframeType.Cabin cab = cabin();
+        if (cab != null) {
+            Vec3 s = cabinPoint(i == 0 ? cab.stepOut() : -cab.stepOut(), 0.05, cab.seatZ() + (i == 1 ? cab.seatDz() : 0.0));
+            return level == null ? s : SableBridge.toWorld(level, s);
+        }
         if (deck()) {
 
             Vec3 b = plotPoint(0.0, 0.05, -1.0);
@@ -142,6 +179,14 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             if (level != null && bw != null && level.noCollision(net.minecraft.world.entity.EntityType.PLAYER.getDimensions().makeBoundingBox(bw))) return bw;
             Vec3 a = plotPoint(0.0, 2.2 / 16.0, -0.15);
             return level == null ? a : SableBridge.toWorld(level, a);
+        }
+        if (b2()) {
+            Vec3 s = plotPoint(i == 0 ? B2_STAND_X : -B2_STAND_X, B2_STAND_Y, B2_SEAT_Z);
+            return level == null ? s : SableBridge.toWorld(level, s);
+        }
+        if (modular()) {
+            Vec3 s = plotPoint(MOD_STAND_X, 1.05, MOD_SEAT_Z);
+            return level == null ? s : SableBridge.toWorld(level, s);
         }
         Vec3 p = plotPoint(SEAT_X + 1.1, 1.05, SEAT_Z0 + (tandem() && i == 0 ? SEAT_DZ : 0.0));
         return level == null ? p : SableBridge.toWorld(level, p);
@@ -214,7 +259,7 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         if ((buttons & B_EJECT) != 0) { if (deck()) bell(sl, now); else eject(sl); return; }
         if ((buttons & B_LEAVE) != 0) {
             SableBridge.ShipInfo info = ship == null ? null : SableBridge.shipInfo(sl, ship);
-            if (info != null && info.speed() > Balance.COCKPIT_LEAVE_SPEED && !ap.flying() && !deck()) {
+            if (info != null && info.speed() > Balance.COCKPIT_LEAVE_SPEED && (!ap.flying() || podHeld) && !deck()) {
             p.displayClientMessage(Component.translatable("message.wmd.cockpit.no_leave"), true); return; }
             p.stopRiding();
             return;
@@ -234,6 +279,7 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             click(sl, 0.8F);
         }
         if (i == 0) brakeHeld = brake;
+        if (weapons) pickleAt = (buttons & B_PICKLE) != 0 ? now : Long.MIN_VALUE / 2;
         if (i == 0) reverseHeld = (buttons & B_REVERSE) != 0;
         if (i == 0 && (buttons & B_HOVER) != 0 && ship != null && AirGate.on()) {
             p.displayClientMessage(Component.translatable(ShipModes.toggleHover(ship) ? "message.wmd.lift.hover_on" : "message.wmd.lift.hover_off"), true);
@@ -280,15 +326,24 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             p.displayClientMessage(Component.translatable(g ? "message.wmd.agm.gps" : "message.wmd.agm.laser"), true);
             click(sl, 1.2F);
         }
-        if (i == 0 && ap.flying() && (pi != 0.0F || ro != 0.0F || ya != 0.0F || (buttons & B_TAKE) != 0)) {
+        boolean took = i == 0 && ap.flying() && (pi != 0.0F || ro != 0.0F || ya != 0.0F || (buttons & B_TAKE) != 0);
+        if (took) {
             ap.letGo(Autopilot.R_STICK, now); click(sl, 0.7F); sync();
+        }
+        if (i == 0) {
+            boolean view = (buttons & B_PODVIEW) != 0;
+            if (view && !podView) podArmed = true;
+            if (pi != 0.0F || ro != 0.0F || ya != 0.0F || (buttons & B_TAKE) != 0 || !ap.flying() && Math.abs(thr - throttle) > 1.0E-4F) podKeysAt = now;
+            if (took) { podArmed = true; podHeld = false; podOrbiting = false; }
+            podView = view;
+            if ((buttons & B_PODORBIT) != 0 && ship != null) podOrbit(sl, p, aimFrom, aimDir, now);
         }
         if (i == 0) {
             lastInput = now;
             axP = (int) Math.signum(pi); axR = (int) Math.signum(ro); axY = (int) Math.signum(ya);
             gun = gunHeld;
             float t = ap.flying() ? throttle : Mth.clamp(thr, 0.0F, 1.0F);
-            boolean a = afterburner && t >= 0.999F;
+            boolean a = ap.flying() ? ab : afterburner && t >= 0.999F;
             if (Math.abs(t - throttle) > 1.0E-4F || a != ab) {
                 if (a && !ab) sl.playSound(null, worldPosition, WmdSounds.COCKPIT_SWITCH.get(), SoundSource.BLOCKS, Balance.SND_CLICK, 0.7F);
                 throttle = t; ab = a; changed = now;
@@ -310,6 +365,11 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         if ((buttons & B_JAM) != 0) jammer(sl, p);
         if ((buttons & B_CLOAK) != 0) cloak(sl, p);
         if ((buttons & B_SHIELD) != 0) shield(sl, p);
+        if ((buttons & B_EXTINGUISH) != 0 && airframe != null) {
+            boolean out = airframe.extinguish();
+            if (out) airframeChanged();
+            p.displayClientMessage(Component.translatable(out ? "message.wmd.jet.extinguished" : "message.wmd.jet.no_extinguish"), true);
+        }
     }
 
     private void shield(ServerLevel sl, ServerPlayer p) {
@@ -326,7 +386,12 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
     private void fireStation(ServerLevel sl, ServerPlayer p) {
         if (!AirGate.on()) return;
         if (!avionics) { p.displayClientMessage(Component.translatable("message.wmd.cockpit.avionics_needed"), true); return; }
-        String grp = station < LoadoutPlan.GROUPS ? FiringGroups.fire(sl, this, ship, loadout, station, target(), lockId == null ? null : new CockpitLock(this)) : null;
+        if (ccrp(sl) != null) { p.displayClientMessage(Component.translatable("message.wmd.cockpit.ccrp_hold"), true); return; }
+        fireSelected(sl, p, Balance.FG_RIPPLE_GAP);
+    }
+
+    private void fireSelected(ServerLevel sl, ServerPlayer p, int rippleGap) {
+        String grp = station < LoadoutPlan.GROUPS ? FiringGroups.fire(sl, this, ship, loadout, station, target(), lockId == null ? null : new CockpitLock(this), rippleGap) : null;
         if (grp != null) { p.displayClientMessage(Component.translatable(grp, station + 1), true); return; }
         List<Object> wl = weaponList(sl);
         if (wl.isEmpty()) { p.displayClientMessage(Component.translatable("message.wmd.cockpit.no_stations"), true); return; }
@@ -346,6 +411,49 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         String why = s.fire(sl, target(), lock);
         p.displayClientMessage(why == null ? Component.translatable("message.wmd.cockpit.station_fired", station + 1)
                 : Component.translatable("message.wmd.cockpit.station_refused", station + 1, why), true);
+    }
+
+    private Ccrp.Solution ccrp(ServerLevel sl) {
+        if (!AirGate.on() || !avionics || ship == null) return null;
+        AirStations.Station s = null;
+        int stick = 1;
+        if (station < LoadoutPlan.GROUPS && FiringGroups.configured(loadout, station)) {
+            int mode = LoadoutPlan.groupMode(loadout, station);
+            if (mode == LoadoutPlan.G_HOLD) return null;
+            s = FiringGroups.firstLoaded(sl, ship, loadout, station);
+            if (mode == LoadoutPlan.G_RIPPLE) stick = Math.max(1, FiringGroups.loadedCount(sl, ship, loadout, station));
+        } else {
+            List<Object> wl = weaponList(sl);
+            if (station < wl.size() && wl.get(station) instanceof AirStations.Station s1) s = s1;
+        }
+        if (s == null || !AirStores.isBomb(s.loaded())) return null;
+        SableBridge.ShipInfo info = SableBridge.shipInfo(sl, ship);
+        Vec3 from = SableBridge.worldPos(sl, s.stationPos());
+        if (info == null || from == null) return null;
+        from = from.add(0.0, -0.6, 0.0);
+        Vec3 v = info.linearVelocity();
+        Vec3 impact = AirStores.bombImpact(sl, s.loaded(), from, v.scale(1.0 / 20.0), getOwnerId(), ship);
+        return Ccrp.solve(sl, getOwnerId(), ship, Ccrp.settings(loadout), s.loaded(), from, impact, v, stick, Ccrp.releaseLag(s));
+    }
+
+    private void ccrpRelease(ServerLevel sl) {
+        Ccrp.Solution c = ccrp(sl);
+        SableBridge.ShipInfo info = ship == null ? null : SableBridge.shipInfo(sl, ship);
+        if (c == null || info == null) return;
+        double sp = info.linearVelocity().horizontalDistance();
+        if (!c.due(sp)) return;
+        ServerPlayer p = occupant(sl, seats() > 1 && occupant(sl, 1) != null ? 1 : 0);
+        if (p == null) return;
+        pickleUsed = true;
+        fireSelected(sl, p, Ccrp.gapTicks(Ccrp.settings(loadout), sp));
+        click(sl, 1.6F);
+    }
+
+    void setCcrp(ServerPlayer p, boolean on, int gap, boolean target, int x, int z) {
+        if (!(getLevel() instanceof ServerLevel) || !AirGate.on() || !seatedHere(p)) return;
+        loadout.put("ccrp", Ccrp.newSettings(on, gap, target, x, z));
+        if (!target) Ccrp.forget(ship);
+        setChanged();
     }
 
     private void jammer(ServerLevel sl, ServerPlayer p) {
@@ -390,6 +498,11 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         if (!(getLevel() instanceof ServerLevel sl)) return false;
         if (!AirGate.on()) return false;
         long now = sl.getGameTime();
+        if (airframe != null) {
+            UUID aboard = SableBridge.shipIdAt(sl, worldPosition);
+            JetDamage.register(sl, aboard, worldPosition);
+            JetDamage.tick(sl, this, aboard);
+        }
         boolean any = false;
         for (int i = 0; i < seats(); i++) {
             boolean m = occupant(sl, i) != null;
@@ -397,22 +510,31 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             any |= m;
         }
         if (now - lastInput > 20) { axP = axR = axY = 0; gun = false; brakeHeld = false; reverseHeld = false; }
+        if (now - pickleAt > 12) pickleUsed = false;
+        else if (!pickleUsed && ship != null) ccrpRelease(sl);
 
         if (reverseHeld && ship != null && AirGate.on() && now % 4 == 0) {
             TowBar.pilotTook(sl, ship, "message.wmd.tow.pilot");
             if (throttle < 0.05F && !ab && LandingGearBlockEntity.onWheels(sl, ship)) LandingGearBlockEntity.reverse(sl, ship, 6, axesPlot()[0]);
         }
         if (ship != null) FiringGroups.tick(sl, this, ship, target(), lockId == null ? null : new CockpitLock(this));
+        if (brakeHeld && ship != null && AirGate.on()) ShipModes.requestAirBrake(ship, now);
         if (brakeHeld && ship != null && AirGate.on() && now % 4 == 0) LandingGearBlockEntity.brakes(sl, ship, 6);
 
         if (gun && ship != null && AirGate.on() && now % Balance.COCKPIT_GUN_RETRIGGER == 0) GunPodBlockEntity.triggerAll(sl, ship, Balance.COCKPIT_GUN_HOLD);
         float k = 1.0F / Balance.COCKPIT_AXIS_TICKS;
         float apP = axP, apR = axR, apY = axY;
+        podAssist(sl, now);
+        if (!ap.flying()) ap.burner = ab;
         Autopilot.Out apo = apStep(sl, now, any);
         if (apo != null) {
             apP = apo.pitch(); apR = apo.roll(); apY = apo.yaw();
             float th = Mth.clamp(apo.throttle(), 0.0F, 1.0F);
-            if (Math.abs(th - throttle) > 1.0E-4F || ab) { throttle = th; ab = false; }
+            boolean wantAb = ap.burner && th >= 0.999F;
+            if (Math.abs(th - throttle) > 1.0E-4F || ab != wantAb) {
+                if (wantAb && !ab) sl.playSound(null, worldPosition, WmdSounds.COCKPIT_SWITCH.get(), SoundSource.BLOCKS, Balance.SND_CLICK, 0.7F);
+                throttle = th; ab = wantAb;
+            }
             changed = now;
             if (apo.brake() && ship != null && now % 4 == 0) LandingGearBlockEntity.brakes(sl, ship, 6);
         }
@@ -421,6 +543,7 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         if (Math.abs(np - pitch) + Math.abs(nr - roll) + Math.abs(ny - yaw) > 1.0E-5F) changed = now;
         pitch = np; roll = nr; yaw = ny;
         ship = SableBridge.shipIdAt(sl, worldPosition);
+        if (ship != null && avionics) Ccrp.publish(ship, Ccrp.settings(loadout), now);
         if (ship != null) AirCrash.tick(sl, ship);
         if (ship != null && AirGate.on()) JetBoom.tick(sl, ship, now);
         if (ship != null && (manned[0] || ap.flying() || now % Balance.PROP_BEAT == 0)) publish(sl);
@@ -437,6 +560,14 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
                 && (!deck() || ShipPower.draw(this, sl, ship, Balance.FDK_FE - Balance.COCKPIT_FE));
         if (av != avionics) { avionics = av; if (!av) lockId = null; }
         if (now % Balance.COCKPIT_RADAR_TICKS == 0) radar(sl, now);
+        if (framed && ship != null && avionics && (now + (worldPosition.asLong() & 63L)) % Balance.JETUP_RECON_TICKS == 0
+                && JetDamage.has(sl, ship, AirframeUpgrade.RECON_CAMERA) && !LandingGearBlockEntity.onWheels(sl, ship)) {
+            Vec3 e = eye();
+            if (Drones.imageAt(sl.getServer(), getOwnerId(), (int) Math.floor(e.x), (int) Math.floor(e.z), (int) Balance.JETUP_RECON_RADIUS))
+                for (ServerPlayer p : JetDamage.crew(sl, ship)) p.displayClientMessage(Component.translatable("message.wmd.jet.recon_pass"), true);
+        }
+        if (framed && ship != null && avionics && ap.photo && (now + (worldPosition.asLong() & 15L)) % Balance.PHOTO_TICKS == 0
+                && !LandingGearBlockEntity.onWheels(sl, ship)) photoTick(sl);
         if (any && now % Balance.COCKPIT_HUD_TICKS == 0) hud(sl);
         if (now % Balance.COCKPIT_HUD_TICKS == 0 && ship != null && AirGate.on()) apHud(sl, now);
         signals(sl);
@@ -536,6 +667,40 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         return o;
     }
 
+    private void podAssist(ServerLevel sl, long now) {
+        if (now - lastInput > 20) podView = false;
+        if (ap.flying()) {
+            podArmed = false;
+            if (podOrbiting && ap.mode == Autopilot.ORBIT && now % 20 == 0 && ship != null) {
+                Vec3 s = TargetingPodBlockEntity.spotAboard(sl, ship);
+                if (s != null) { ap.orbX = s.x; ap.orbZ = s.z; }
+            }
+        } else podOrbiting = false;
+        if (!podView) {
+            if (podHeld && ap.mode == Autopilot.HOLD) { ap.letGo(Autopilot.R_OFF, now); click(sl, 0.7F); sync(); }
+            podHeld = false; podArmed = false;
+            return;
+        }
+        if (!podArmed || ap.on() || ship == null || now - podKeysAt < Balance.POD_REHOLD_TICKS || now % 10 != 0) return;
+        Autopilot.Ctx c = apCtx(sl, now);
+        if (c != null && ap.engageHere(c) == null) { podArmed = false; podHeld = true; click(sl, 1.2F); sync(); }
+    }
+
+    private void podOrbit(ServerLevel sl, ServerPlayer p, Vec3 from, Vec3 dir, long now) {
+        if (!AirGate.on()) return;
+        Vec3 at = TargetingPodBlockEntity.spotAboard(sl, ship);
+        if (at == null && from != null && dir != null && p.getEyePosition().distanceTo(from) <= Balance.TPOD_AIM_REACH) {
+            Object[] hit = TargetingPodBlockEntity.groundRay(sl, from, dir, Balance.TPOD_RANGE, ship, Balance.TPOD_RAY_LOADS);
+            if (hit != null) at = (Vec3) hit[0];
+        }
+        if (at == null) { p.displayClientMessage(Component.translatable("message.wmd.ap.pod_no_point"), true); click(sl, 0.6F); return; }
+        Autopilot.Ctx c = apCtx(sl, now);
+        String why = c == null ? "message.wmd.ap.no_craft" : ap.engageOrbit(c, at);
+        p.displayClientMessage(Component.translatable(why == null ? "message.wmd.ap.pod_orbit" : why), true);
+        click(sl, why == null ? 1.2F : 0.6F);
+        if (why == null) { podOrbiting = true; podHeld = false; podArmed = false; sync(); }
+    }
+
     private void apHud(ServerLevel sl, long now) {
         if (!AirGate.on() || (!ap.on() && ap.reasonShown(now) == Autopilot.R_NONE && ap.home == null)) return;
         Autopilot.Ctx c = apCtx(sl, now);
@@ -579,9 +744,51 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
                 setChanged();
             }
             case ApPayloads.HOME_CLEAR -> { ap.clearHome(); sp.displayClientMessage(Component.translatable("message.wmd.ap.home_cleared"), true); click(sl, 0.7F); setChanged(); }
+            case ApPayloads.PHOTO -> {
+                if (data != null && !data.isEmpty()) ap.apply(data);
+                String why = null;
+                if (arg == 0) ap.photo = false;
+                else {
+                    why = photoCapable() ? ap.engagePhoto(c) : "message.wmd.ap.photo_no";
+                    if (why == null) photoMarks = 0;
+                    else Wmd.LOGGER.info("[ap] {} photo run refused: {}", ship.toString().substring(0, 8), why);
+                }
+                sp.displayClientMessage(Component.translatable(why != null ? why : arg == 0 ? "message.wmd.ap.photo_off" : "message.wmd.ap.photo_on"), true);
+                click(sl, why == null ? 1.2F : 0.6F);
+                setChanged();
+                sync();
+            }
             default -> { }
         }
-        if (op != ApPayloads.QUICK) PacketDistributor.sendToPlayer(sp, new ApPayloads.State(worldPosition, ap.screenTag(c)));
+        if (op != ApPayloads.QUICK) {
+            CompoundTag st = ap.screenTag(c);
+            st.putBoolean("phOk", photoCapable()); st.putInt("phPct", ap.photoPct()); st.putInt("phN", photoMarks);
+            PacketDistributor.sendToPlayer(sp, new ApPayloads.State(worldPosition, st));
+        }
+    }
+
+    private int photoMarks;
+
+    boolean photoCapable() { return framed && frameType == AirframeType.SR71 && !frameUpgrades.contains(AirframeUpgrade.YF12_ID + ","); }
+
+    private void photoTick(ServerLevel sl) {
+        if (!photoCapable()) { ap.photo = false; return; }
+        Vec3 e = eye();
+        if (!ap.inPhotoArea(e.x, e.z)) return;
+        List<ServerPlayer> crew = JetDamage.crew(sl, ship);
+        if (e.y < Balance.PHOTO_MIN_ALT) {
+            for (ServerPlayer p : crew) p.displayClientMessage(Component.translatable("message.wmd.jet.photo_low", Balance.PHOTO_MIN_ALT, (int) Math.floor(e.y)), true);
+            return;
+        }
+        photoMarks += PhotoIntel.photograph(sl, getOwnerId(), e.x, e.z, Balance.PHOTO_SWATH);
+        int pct = ap.photoCover(e.x, e.z);
+        setChanged();
+        boolean done = pct >= 95;
+        for (ServerPlayer p : crew) {
+            p.displayClientMessage(Component.translatable("message.wmd.jet.photo_run", pct, photoMarks), true);
+            if (done) p.sendSystemMessage(Component.translatable("message.wmd.jet.photo_done", photoMarks));
+        }
+        if (done) ap.photo = false;
     }
 
     Vec3[] axesPlot() {
@@ -604,6 +811,8 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
 
     static final int ARM_CUE_TICKS = 10;
     private long armCueAt = Long.MIN_VALUE / 2;
+
+    private boolean irLock;
     private Vec3 armCuePos;
 
     private static double offAxis(Vec3 from, Vec3 nose, Vec3 to) {
@@ -621,6 +830,13 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         if (on != radarOn) { radarOn = on; sync(); }
 
         if (dlId != null && (!avionics || !AirMissiles.datalink(sl, getOwnerId(), dlId, now) || Cloak.hidden(sl, dlId))) dlId = null;
+        if (irLock) {
+            AirPicture.Aircraft t = lockId == null ? null : AirPicture.get(sl, lockId);
+            Vec3 me = eye();
+            if (!avionics || t == null || Cloak.hidden(sl, lockId) || offAxis(me, nose(), t.pos()) > Balance.JETUP_IRST_CONE
+                    || t.pos().distanceTo(me) > Balance.JETUP_IRST_RANGE || !JetDamage.has(sl, ship, AirframeUpgrade.INFRARED)) { lockId = null; irLock = false; }
+            return;
+        }
         if (!on) { if (lockId != null) { lockId = null; if (nr != null) nr.track(null); } return; }
         if (lockId == null) return;
         if (sea) {
@@ -638,7 +854,11 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
     private void nextLock(ServerLevel sl) {
         if (!AirGate.on() || !avionics) return;
         NoseRadarBlockEntity nr = noseRadar(sl);
-        if (nr == null || !nr.on()) { lockId = null; nextDatalink(sl); return; }
+        if (nr == null || !nr.on()) {
+            if (nextInfrared(sl)) return;
+            lockId = null; irLock = false; nextDatalink(sl); return;
+        }
+        irLock = false;
         Vec3 at = nr.at(), n = nr.boresight();
         double cone = Math.min(Balance.COCKPIT_LOCK_CONE, nr.lockGimbal());
         if (sea) {
@@ -663,6 +883,22 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         nr.track(in.get(idx).a().pos());
     }
 
+    private boolean nextInfrared(ServerLevel sl) {
+        if (!AirGate.on() || !JetDamage.has(sl, ship, AirframeUpgrade.INFRARED)) return false;
+        Vec3 me = eye(), n = nose();
+        List<AirPicture.Seen> in = new ArrayList<>();
+        for (AirPicture.Seen s : AirPicture.seenFrom(sl, me, Balance.JETUP_IRST_RANGE, ship))
+            if (!Cloak.hidden(sl, s.a().id()) && offAxis(me, n, s.a().pos()) <= Balance.JETUP_IRST_CONE && s.a().pos().distanceTo(me) <= Balance.JETUP_IRST_RANGE) in.add(s);
+        if (in.isEmpty()) return false;
+        in.sort((x, y) -> Double.compare(x.dist(), y.dist()));
+        int idx = 0;
+        for (int i = 0; i < in.size(); i++) if (in.get(i).a().id().equals(lockId)) { idx = (i + 1) % in.size(); break; }
+        lockId = in.get(idx).a().id();
+        irLock = true;
+        dlId = null;
+        return true;
+    }
+
     private void nextDatalink(ServerLevel sl) {
         long now = sl.getGameTime();
         Vec3 me = eye();
@@ -673,7 +909,7 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             SableBridge.ShipInfo si = SableBridge.shipInfo(sl, id);
             if (si == null) continue;
             double d = si.worldCenter().distanceTo(me);
-            if (d > Balance.AAM_RANGE[AirMissiles.HEAVY]) continue;
+            if (d > Balance.AAM_RANGE[AirMissiles.HEAVY] * (JetDamage.has(sl, ship, AirframeUpgrade.SATELLITE) ? Balance.JETUP_SAT_RANGE : 1.0)) continue;
             c.add(id); dist.put(id, d);
         }
         if (c.isEmpty()) { dlId = null; return; }
@@ -775,7 +1011,7 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             }
         }
         int flags = (avionics ? CockpitHudPayload.F_POWER : 0) | (ship != null ? CockpitHudPayload.F_SHIP : 0) | (radarOn ? CockpitHudPayload.F_RADAR : 0)
-                | (ab ? CockpitHudPayload.F_AB : 0) | (ejected ? CockpitHudPayload.F_EJECTED : 0) | (tandem() || deck() ? CockpitHudPayload.F_TANDEM : 0)
+                | (ab ? CockpitHudPayload.F_AB : 0) | (ejected ? CockpitHudPayload.F_EJECTED : 0) | (tandem() || deck() || b2() ? CockpitHudPayload.F_TANDEM : 0)
                 | (o != null && worldPosition.equals(o.from()) ? CockpitHudPayload.F_CONTROL : 0) | (noseRadar(sl) == null ? CockpitHudPayload.F_NORADAR : 0)
                 | (AirGate.on() && ship != null && AirJam.on(sl, ship) ? CockpitHudPayload.F_JAM : 0)
                 | (AirGate.on() && ship != null && CraftShield.up(sl, ship) ? CockpitHudPayload.F_SHIELD : 0)
@@ -787,6 +1023,9 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
                 | (armNone ? CockpitHudPayload.F_ARM_NONE : 0)
                 | (lockId == null && dlId != null ? CockpitHudPayload.F_DATALINK : 0)
                 | (avionics && stnKind == AirMissiles.HEAT && AirStations.heatPick(sl, at, f, ship) != null ? CockpitHudPayload.F_GROWL : 0);
+        AwacsContactsPayload awacs = (avionics && ship != null && ModWingBlockEntity.hasAwacs(sl, ship))
+                ? new AwacsContactsPayload(ship, ModWingBlockEntity.awacsPlayers(sl, ship, at, Balance.AWACS_PLAYER_RANGE)) : null;
+        Ccrp.Solution solution = ccrp(sl);
         for (int i = 0; i < seats(); i++) {
             ServerPlayer p = occupant(sl, i);
             if (p == null) continue;
@@ -798,6 +1037,9 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
                     bcn == null ? Float.NaN : (float) bcn[0], bcn == null ? 0.0F : (float) bcn[1], bcn == null ? 0.0F : (float) bcn[2], sys, fuel,
                     aim == null ? Float.NaN : (float) aim.x, aim == null ? 0.0F : (float) aim.y, aim == null ? 0.0F : (float) aim.z,
                     lead == null ? Float.NaN : (float) lead.x, lead == null ? 0.0F : (float) lead.y, lead == null ? 0.0F : (float) lead.z));
+            if (awacs != null) PacketDistributor.sendToPlayer(p, awacs);
+            if (solution != null) PacketDistributor.sendToPlayer(p, new CcrpPayload(worldPosition, solution.target().x, solution.target().y, solution.target().z,
+                    (float) solution.along(), (float) solution.cross(), (float) solution.secs(), (float) solution.reach(), solution.source()));
         }
     }
 
@@ -817,9 +1059,12 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         dlId = null;
         MusicTriggersHook.fire(sl, "wmd:eject", BlockPos.containing(SableBridge.toWorld(sl, net.minecraft.world.phys.Vec3.atCenterOf(getBlockPos()))));
         Vec3 up = upVec(), vel = shipVel(sl);
-        Vec3 canopyAt = plotPoint(SEAT_X, 1.2, SEAT_Z0 + (tandem() ? 1.0 : 0.6));
+        AirframeType.Cabin cab = cabin();
+        Vec3 canopyAt = cab != null ? cabinPoint(0.0, cab.canopyY(), cab.canopyZ()) : b2() ? plotPoint(SEAT_X, B2_CANOPY_Y, B2_CANOPY_Z) : modular() ? plotPoint(SEAT_X, MOD_CANOPY_Y, kit() == KIT_TANDEM ? 1.5 : MOD_CANOPY_Z) : plotPoint(SEAT_X, 1.2, SEAT_Z0 + (tandem() ? 1.0 : 0.6));
         EjectedCanopyEntity c = new EjectedCanopyEntity(AirBlocks.EJECTED_CANOPY.get(), sl);
         Vec3 cw = SableBridge.toWorld(sl, canopyAt);
+        c.modular(modular());
+        c.kit(cab != null ? cab.canopyKit() : kit());
         c.setup(tandem(), tint, cw, vel.add(up.scale(Balance.EJECT_CANOPY_KICK)).add(nose().scale(-0.25)), Machines.dirToWorld(facing(), Machines.mount(getBlockState()), Direction.SOUTH).toYRot());
         sl.addFreshEntity(c);
         for (int i = 0; i < seats(); i++) {
@@ -828,15 +1073,17 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             Vec3 at = SableBridge.toWorld(sl, seatPoint(i)).add(up.scale(0.3));
             p.stopRiding();
             EjectionSeatEntity s = new EjectionSeatEntity(AirBlocks.EJECTION_SEAT.get(), sl);
-            s.setup(tandem(), tandem() && i == 1, at, vel.add(up.scale(Balance.EJECT_KICK)), p.getYRot(), up);
+            s.modular(modular());
+            s.kit(cab != null ? cab.seatKit() : kit());
+            s.setup(tandem(), (tandem() || b2()) && i == 1, at, vel.add(up.scale(Balance.EJECT_KICK)), p.getYRot(), up);
             sl.addFreshEntity(s);
             p.startRiding(s, true);
         }
         sl.playSound(null, worldPosition, WmdSounds.EJECT_BLAST.get(), SoundSource.BLOCKS, Balance.SND_RELEASE, 1.0F);
         sl.playSound(null, worldPosition, WmdSounds.SEAT_ROCKET.get(), SoundSource.BLOCKS, Balance.SND_RELEASE, 1.0F);
         AirFxPayload.send(sl, cw, Balance.AIRFX_R, new AirFxPayload(AirFxPayload.EJECT, ship, cw, up, Vec3.ZERO, 1.0F));
-        sl.sendParticles(ParticleTypes.EXPLOSION, cw.x, cw.y, cw.z, 1, 0.0, 0.0, 0.0, 0.0);
-        sl.sendParticles(ParticleTypes.LARGE_SMOKE, cw.x, cw.y, cw.z, 24, 0.5, 0.3, 0.8, 0.05);
+        JetFx.burst(sl, cw, 1.5);
+        sl.sendParticles(WmdParticles.JET_SMOKE.get(), cw.x, cw.y, cw.z, 12, 0.5, 0.3, 0.8, 0.05);
         sync();
     }
 
@@ -885,6 +1132,7 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
 
     static void clientTickCockpit(Level lv, BlockPos pos, BlockState state, JetCockpitBlockEntity be) {
         ProcessUnitBlockEntity.clientTick(lv, pos, state, be);
+        if (be.framedShown() && JetFrames.installed(be.frameType())) JetFrames.cover(be);
         be.pPitch = be.cPitch; be.pRoll = be.cRoll; be.pThr = be.cThr; be.pCanopyK = be.canopyK; be.pHudK = be.hudK;
         float k = 1.0F / 3.0F;
         be.cPitch += (be.tPitch - be.cPitch) * k;
@@ -909,6 +1157,14 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         return new double[] { p.x, p.y, p.z };
     }
 
+    float canopyShown(float pt) { return ease(Mth.lerp(pt, pCanopyK, canopyK)); }
+
+    float stickPitchShown(float pt) { return Mth.lerp(pt, pPitch, cPitch); }
+    float stickRollShown(float pt) { return Mth.lerp(pt, pRoll, cRoll); }
+    float throttlePxShown(float pt) { return cAb ? AB_PX : THROTTLE_PX * Mth.clamp(Mth.lerp(pt, pThr, cThr), 0.0F, 1.0F); }
+
+    boolean autopilotShown() { return cAp; }
+
     boolean hudLitShown() { return hudK > 0.5F; }
 
     private static float ease(float x) { x = Mth.clamp(x, 0.0F, 1.0F); return x * x * (3.0F - 2.0F * x); }
@@ -917,15 +1173,27 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
     public void ccAnimate(CcBones model, double tt, float partialTick) {
         float rx = ScrewPropellerBlockEntity.RX, rz = ScrewPropellerBlockEntity.RZ;
         float pi = Mth.lerp(partialTick, pPitch, cPitch), ro = Mth.lerp(partialTick, pRoll, cRoll);
-        model.getBone("stick").ifPresent(b -> { b.setRotX((float) Math.toRadians(STICK_DEG * pi) * rx); b.setRotZ((float) Math.toRadians(STICK_DEG * ro) * rz); });
+        float nose = b2() ? -1.0F : 1.0F;
+        model.getBone("stick").ifPresent(b -> { b.setRotX((float) Math.toRadians(STICK_DEG * pi) * rx * nose); b.setRotZ((float) Math.toRadians(STICK_DEG * ro) * rz * nose); });
         float th = Mth.lerp(partialTick, pThr, cThr);
         float slide = cAb ? AB_PX : THROTTLE_PX * Mth.clamp(th, 0.0F, 1.0F);
-        model.getBone("throttle").ifPresent(b -> b.setPosZ(slide));
+        model.getBone("throttle").ifPresent(b -> b.setPosZ(slide * nose));
         float c = ease(Mth.lerp(partialTick, pCanopyK, canopyK));
         model.getBone("canopy").ifPresent(b -> { b.setHidden(cEjected); b.setRotX((float) Math.toRadians(-CANOPY_DEG * c) * rx); });
+
+        model.getBone("canopy_m").ifPresent(b -> { b.setHidden(cEjected); b.setRotX((float) Math.toRadians(CANOPY_DEG * c) * rx); });
+        if (modular()) for (String s : new String[] { "ribs_inner", "stub_jagged" }) model.getBone(s).ifPresent(b -> b.setHidden(!(cEjected && s.equals("ribs_inner"))));
         model.getBone("glass").ifPresent(b -> b.setHidden(cEjected));
         model.getBone("seat").ifPresent(b -> b.setHidden(cEjected));
         model.getBone("seat2").ifPresent(b -> b.setHidden(cEjected));
+        if (b2()) {
+            final boolean gear = aboard(LandingGearBlock.class, 0, 0, 2), bayL = aboard(WeaponsBayBlock.class, 1, 0, 2), bayR = aboard(WeaponsBayBlock.class, -1, 0, 2);
+            model.getBone("gear_cover").ifPresent(b -> b.setHidden(gear));
+            model.getBone("bay_cover_l").ifPresent(b -> b.setHidden(bayL));
+            model.getBone("bay_cover_r").ifPresent(b -> b.setHidden(bayR));
+            model.getBone("bay_nose_l").ifPresent(b -> b.setHidden(!bayL));
+            model.getBone("bay_nose_r").ifPresent(b -> b.setHidden(!bayR));
+        }
         boolean lit = Mth.lerp(partialTick, pHudK, hudK) > 0.5F || (hudK > 0.05F && ((long) (tt * 3)) % 2 == 0);
         for (String s : new String[] { "mfd_l", "mfd_r", "hud", "wso" }) model.getBone(s).ifPresent(b -> b.setHidden(!lit));
         if (deck()) {
@@ -956,6 +1224,10 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
             model.getBone("mfd_r").ifPresent(b -> b.setHidden(true));
             model.getBone("rwr_arrow").ifPresent(b -> b.setHidden(true));
         }
+    }
+
+    private boolean aboard(Class<?> type, int x, int y, int z) {
+        return level != null && type.isInstance(level.getBlockState(Machines.toWorld(worldPosition, facing(), Machines.mount(getBlockState()), x, y, z)).getBlock());
     }
 
     @Override protected List<FluidTank> tanks() { return List.of(); }
@@ -989,7 +1261,161 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         for (int i = 0; i < 2; i++) if (seatIds[i] != null) tag.putUUID("jcSeat" + i, seatIds[i]);
     }
 
+    private boolean framed;
+    private AirframeType frameType = AirframeType.F22;
+    private AirframeDamage airframe;
+    private String frameUpgrades = "", frameZones = "", frameInfo = "";
+
+    private int boostLeft = -1;
+    private boolean boosterGone;
+
+    int wreckAge;
+
+    int gunHits;
+    long gunLogAt;
+    boolean wreckBlown;
+    boolean boosterReady() { return !boosterGone && boostLeft < 0; }
+    boolean boosting() { return boostLeft > 0; }
+    boolean afterburnerIn() { return ab; }
+    void igniteBoosters(int ticks) { boostLeft = ticks; }
+
+    int burnBoosters() {
+        if (boostLeft < 0) return -1;
+        if (--boostLeft > 0) return boostLeft;
+        boostLeft = -1;
+        boosterGone = true;
+        airframeChanged();
+        return 0;
+    }
+
+    void refitFrame() {
+        if (airframe == null) return;
+        airframe.repair();
+        airframeChanged();
+    }
+    boolean boostersGone() { return boosterGone; }
+    void refitBoosters() {
+        boosterGone = false;
+        boostLeft = -1;
+        airframeChanged();
+    }
+    String frameInfoShown() { return frameInfo; }
+    boolean framedShown() { return framed; }
+    AirframeType frameType() { return frameType; }
+    String frameUpgradesShown() { return boosterGone ? frameUpgrades.replace("booster,", "") : frameUpgrades; }
+    String frameZonesShown() { return frameZones; }
+    AirframeDamage airframe() { return airframe; }
+
+    public static JetCockpitBlockEntity frameAt(Level lv, BlockPos pos) {
+        if (!(lv instanceof ServerLevel sl)) return null;
+        BlockPos cp = JetDamage.frameCockpitAt(sl, pos);
+        return cp != null && sl.getBlockEntity(cp) instanceof JetCockpitBlockEntity c && c.framed ? c : null;
+    }
+
+    public String frameNameKey() { return framed ? "gui.wmd.jetcon.p." + frameType.preset : null; }
+
+    void setFramed(AirframeType type, java.util.Set<AirframeUpgrade> fitted) {
+        framed = true;
+        frameType = type;
+        StringBuilder u = new StringBuilder();
+        for (AirframeUpgrade x : fitted) u.append(x.id).append(',');
+        frameUpgrades = u.toString();
+        airframe = new AirframeDamage(type, fitted, new java.util.Random());
+        airframeChanged();
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+    }
+
+    void applyUpgrades(java.util.Set<AirframeUpgrade> fitted) {
+        if (!framed || airframe == null) return;
+        boolean hadBoost = airframe.has(AirframeUpgrade.BOOSTERS);
+        StringBuilder u = new StringBuilder();
+        for (AirframeUpgrade x : fitted) u.append(x.id).append(',');
+        frameUpgrades = u.toString();
+        airframe.setUpgrades(fitted);
+        if (!hadBoost && airframe.has(AirframeUpgrade.BOOSTERS)) boosterGone = false;
+        frameInfo = "";
+        airframeChanged();
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+    }
+
+    long[] readDesignExt(ServerLevel sl) {
+        if (!framed) return null;
+        long d = JetDesign.cardDesign(frameType);
+        if (d < 0L) return null;
+        if (airframe != null) {
+            if (airframe.has(AirframeUpgrade.FORCE_FIELD) && !frameType.bornShield()) d = JetDesign.Opt.U_SHIELD.set(d, 1);
+            if (airframe.has(AirframeUpgrade.TOWED_DECOY)) d = JetDesign.Opt.U_DECOY.set(d, 1);
+            if (airframe.has(AirframeUpgrade.VECTORING)) d = JetDesign.Opt.U_VECTOR.set(d, 1);
+            if (airframe.has(AirframeUpgrade.ARMOUR)) d = JetDesign.Opt.U_ARMOUR.set(d, 1);
+            if (airframe.has(AirframeUpgrade.BOOSTERS)) d = JetDesign.Opt.U_BOOSTER.set(d, 1);
+        }
+        int ext = 0;
+        if (airframe != null) for (JetDesign.Up u : JetDesign.Up.values()) if (airframe.has(u.up)) ext = u.set(ext, true);
+
+        if (frameType.rackX.length > 0) {
+            long baseNoRack = JetDesign.Opt.U_RACK.set(d, 0);
+            List<JetDesign.Cell> baseCells = JetDesign.cells(baseNoRack, ext);
+            for (int rx : frameType.rackX) {
+                JetDesign.Cell rc = new JetDesign.Cell("pylon", rx, 0, frameType.rackAt(rx), false, false, false);
+                if (!baseCells.contains(rc) && JetDamage.there(sl, JetDamage.at(this, rc), rc)) {
+                    d = JetDesign.Opt.U_RACK.set(d, 1);
+                    break;
+                }
+            }
+        }
+
+        for (JetDesign.Opt o : JetDesign.LOADOUT) {
+            if (!o.applies(d)) continue;
+            long offD = o.set(d, o == JetDesign.Opt.PYLONS || o == JetDesign.Opt.GUN ? 1 : 0);
+            long onD = o.set(d, o == JetDesign.Opt.PYLONS || o == JetDesign.Opt.GUN ? 0 : 1);
+            List<JetDesign.Cell> offCells = JetDesign.cells(offD, ext), onCells = JetDesign.cells(onD, ext);
+            boolean hasAny = false;
+            for (JetDesign.Cell c : onCells) {
+                if (offCells.contains(c)) continue;
+                if (JetDamage.there(sl, JetDamage.at(this, c), c)) { hasAny = true; break; }
+            }
+            d = hasAny ? onD : offD;
+        }
+        return new long[] { d, JetDesign.clean(d, ext) };
+    }
+
+    void airframeChanged() {
+        if (airframe == null) return;
+        StringBuilder z = new StringBuilder();
+        for (AirframeZone a : AirframeZone.values()) {
+            int h = airframe.health(a).ordinal();
+            if (h == 0 && airframe.hp(a) < airframe.type.hp(a) * Balance.AFD_SHOWN) h = 1;
+            z.append((char) ((airframe.burning(a) ? 'a' : '0') + h));
+        }
+        int shield = airframe.has(AirframeUpgrade.FORCE_FIELD) ? Math.round(airframe.shield() * 10.0F / Balance.AFD_SHIELD) * 10 : -1;
+        String info = shield + "," + airframe.extinguishers() + "," + airframe.decoys() + "," + (airframe.goingDown() ? 1 : 0) + "," + (boosterGone ? 1 : 0);
+        if (z.toString().equals(frameZones) && info.equals(frameInfo)) return;
+        frameZones = z.toString();
+        frameInfo = info;
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+    }
+
+    private void loadFrame(CompoundTag tag, boolean client) {
+        if (!tag.contains("jcFrame")) return;
+        framed = tag.getBoolean("jcFrame");
+        frameType = AirframeType.of(tag.getString("jcType"));
+        frameUpgrades = tag.getString("jcUpg");
+        frameZones = tag.getString("jcZones");
+        frameInfo = tag.getString("jcInfo");
+        boosterGone = tag.getBoolean("jcBoost");
+        if (!framed || client || !tag.contains("jcDmg")) return;
+        java.util.Set<AirframeUpgrade> set = java.util.EnumSet.noneOf(AirframeUpgrade.class);
+        for (AirframeUpgrade x : AirframeUpgrade.values()) if (("," + frameUpgrades).contains("," + x.id + ",")) set.add(x);
+        airframe = new AirframeDamage(frameType, set, new java.util.Random());
+        airframe.load(tag.getString("jcDmg"));
+    }
+
     private void put(CompoundTag tag) {
+        tag.putBoolean("jcFrame", framed);
+        if (framed) { tag.putString("jcType", frameType.preset); tag.putString("jcUpg", frameUpgrades); tag.putString("jcZones", frameZones); tag.putString("jcInfo", frameInfo); tag.putBoolean("jcBoost", boosterGone); if (airframe != null) tag.putString("jcDmg", airframe.save()); }
         tag.putFloat("jcPit", pitch);
         tag.putFloat("jcRol", roll);
         tag.putFloat("jcThr", throttle);
@@ -1011,6 +1437,7 @@ public class JetCockpitBlockEntity extends ProcessUnitBlockEntity implements CcA
         super.loadAdditional(tag, registries);
         boolean client = level != null && level.isClientSide;
         hull.load(tag, registries, client);
+        loadFrame(tag, client);
         if (tag.contains("wmdLoadout")) loadout = tag.getCompound("wmdLoadout");
         if (tag.contains("wmdAp")) { ap.load(tag.getCompound("wmdAp")); int m = Mth.clamp(tag.getInt("wmdApMode"), Autopilot.OFF, Autopilot.PARKED); ap.mode = m == Autopilot.PARKED ? Autopilot.OFF : m; ap.phase = Autopilot.PH_RETURN; }
         tPitch = tag.getFloat("jcPit"); tRoll = tag.getFloat("jcRol"); tThr = tag.getFloat("jcThr"); cAb = tag.getBoolean("jcAb");

@@ -73,6 +73,11 @@ public class JetEngineBlock extends UnitBlock implements WrenchUse {
 
     @Override
     public VoxelShape machineShape(BlockGetter level, BlockPos controller, BlockPos local, Direction facing) {
+        if (level != null && controller != null && ModWingBlock.buriedEngine(level, controller, level.getBlockState(controller))) {
+
+            VoxelShape belly = MachineShapes.get("mod_b2_rear", new BlockPos(local.getX(), 0, local.getZ() - 1), facing);
+            return belly != null ? belly : net.minecraft.world.phys.shapes.Shapes.empty();
+        }
         String mesh = level != null && controller != null && level.getBlockEntity(controller) instanceof JetEngineBlockEntity be ? be.meshName() : kind.mesh(0);
         VoxelShape g = MachineShapes.get(mesh, local, facing);
         return g != null ? g : machineShape();

@@ -37,14 +37,13 @@ public final class ClientPodCam {
     private static long enteredAt;
     private static double lastFov = 70.0;
 
-    private static float az, el = (float) Balance.TPOD_CAM_EL_DEF;
-    private static Vec3 look;
+    private static Vec3 hold, holdDir, look;
+    private static double slewX, slewY;
+    private static boolean limit;
     private static float lastYaw;
 
-    private static float pAz, pEl;
     private static boolean slewPend;
     private static long slewAt = -100L;
-    private static Vec3[] lastAx;
 
     public static boolean active() { return pod != null; }
 
@@ -55,10 +54,15 @@ public final class ClientPodCam {
     static Vec3 lookDir() { return cam == null || phase != 0 ? null : look; }
 
     static Vec3 takeSlew() {
-        if (!slewPend || lastAx == null || cam == null || phase != 0) return null;
+        if (!slewPend || look == null || cam == null || phase != 0) return null;
         slewPend = false;
-        return dirOf(lastAx, pAz, pEl);
+        return look;
     }
+
+    static Vec3 target() { return hold; }
+    static boolean atLimit() { return limit; }
+
+    private static void forgetView() { hold = holdDir = look = null; slewX = slewY = 0.0; limit = slewPend = false; }
 
     private static boolean dragging(Minecraft mc) { return mc.level != null && mc.level.getGameTime() - slewAt < 10L; }
 
@@ -70,7 +74,7 @@ public final class ClientPodCam {
         BlockPos p = BlockPos.of(h.pod());
         if (!(mc.level.getBlockEntity(p) instanceof TargetingPodBlockEntity)) { mc.player.displayClientMessage(Component.translatable("hud.wmd.podcam.none"), true); return; }
         pod = p;
-        az = 0.0F; el = (float) Balance.TPOD_CAM_EL_DEF; look = null;
+        forgetView();
         enteredAt = mc.level.getGameTime() + Balance.TPOD_TRANS_TICKS;
         cam = new Marker(EntityType.MARKER, mc.level);
         phase = 1;
@@ -119,6 +123,7 @@ public final class ClientPodCam {
         pod = null;
         cam = null;
         phase = 0;
+        forgetView();
         ClientPodThermal.end();
         if (mc.player != null) {
             mc.setCameraEntity(mc.player);
@@ -137,19 +142,18 @@ public final class ClientPodCam {
         Vec3 w = ShipFrame.drawnWorld(mc.level, t.getBlockPos(), l, Float.NaN);
         Vec3[] ax = axes(mc, t);
         if (w == null || ax == null) return;
-        Vec3 d = null;
-        lastAx = ax;
-        if (h != null && h.lasing() && dragging(mc)) d = dirOf(ax, pAz, pEl);
-        else if (h != null && h.lasing()) {
-            Vec3 s = new Vec3(h.px(), h.py(), h.pz()).subtract(w);
-            if (s.lengthSqr() > 1.0E-6) {
-                d = s.normalize();
-                el = (float) Mth.clamp(Math.toDegrees(Math.asin(Mth.clamp(d.dot(ax[1]), -1.0, 1.0))), Balance.TPOD_CAM_EL_MIN, Balance.TPOD_CAM_EL_MAX);
-                az = (float) Mth.clamp(Math.toDegrees(Math.atan2(d.dot(ax[2]), d.dot(ax[0]))), -Balance.TPOD_CAM_AZ, Balance.TPOD_CAM_AZ);
-            }
+        if (h != null && h.lasing() && !dragging(mc)) { hold = new Vec3(h.px(), h.py(), h.pz()); holdDir = null; }
+        else if (hold == null && holdDir == null) aim(mc, h, w, rest(ax));
+        Vec3 d = hold != null ? hold.subtract(w) : holdDir;
+        d = d.lengthSqr() < 1.0E-6 ? rest(ax) : d.normalize();
+        if (slewX != 0.0 || slewY != 0.0) {
+            d = gimbal(turned(gimbal(d, ax[1]), lastYaw, slewX, slewY), ax[1]);
+            slewX = slewY = 0.0;
+            aim(mc, h, w, d);
         }
-        if (d == null) d = dirOf(ax);
-        look = d;
+        Vec3 shown = gimbal(d, ax[1]);
+        limit = shown != d;
+        d = look = shown;
         double hz = Math.hypot(d.x, d.z);
         float yaw = hz > 1.0E-4 ? (float) Math.toDegrees(Math.atan2(-d.x, d.z)) : lastYaw;
         float pitch = (float) Math.toDegrees(-Math.atan2(d.y, hz));
@@ -179,11 +183,37 @@ public final class ClientPodCam {
         return new Vec3[] { nose, out, out.cross(nose).normalize() };
     }
 
-    private static Vec3 dirOf(Vec3[] ax) { return dirOf(ax, az, el); }
+    private static Vec3 rest(Vec3[] ax) {
+        double e = Math.toRadians(Balance.TPOD_CAM_EL_DEF);
+        return ax[0].scale(Math.cos(e)).add(ax[1].scale(Math.sin(e))).normalize();
+    }
 
-    private static Vec3 dirOf(Vec3[] ax, float azDeg, float elDeg) {
-        double a = Math.toRadians(azDeg), e = Math.toRadians(elDeg);
-        return ax[0].scale(Math.cos(e) * Math.cos(a)).add(ax[2].scale(Math.cos(e) * Math.sin(a))).add(ax[1].scale(Math.sin(e))).normalize();
+    private static Vec3 gimbal(Vec3 d, Vec3 n) {
+        double max = Math.toRadians(90.0 + Balance.TPOD_GIMBAL_UP - 1.0), c = d.dot(n);
+        if (c >= Math.cos(max)) return d;
+        Vec3 p = d.subtract(n.scale(c));
+        return p.lengthSqr() < 1.0E-9 ? n : n.scale(Math.cos(max)).add(p.normalize().scale(Math.sin(max)));
+    }
+
+    private static Vec3 turned(Vec3 d, float yaw, double dx, double dy) {
+        double y = Math.toRadians(yaw);
+        Vec3 right = new Vec3(-Math.cos(y), 0.0, -Math.sin(y));
+        Vec3 up = right.cross(d).normalize();
+        return d.add(right.scale(Math.tan(Math.toRadians(Mth.clamp(dx, -30.0, 30.0))))).add(up.scale(-Math.tan(Math.toRadians(Mth.clamp(dy, -30.0, 30.0))))).normalize();
+    }
+
+    private static void aim(Minecraft mc, CockpitHudPayload h, Vec3 from, Vec3 d) {
+        hold = groundPoint(mc, h, from, d);
+        holdDir = hold == null ? d : null;
+    }
+
+    private static Vec3 groundPoint(Minecraft mc, CockpitHudPayload h, Vec3 from, Vec3 d) {
+        var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(from.add(d.scale(6.0)), from.add(d.scale(Balance.POD_VIEW_CLIP)),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.ANY, cam));
+        if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && hit.getLocation().distanceTo(from) <= Balance.POD_VIEW_CLIP) return hit.getLocation();
+        if (h == null || d.y > -0.02) return null;
+        double t = (from.y - (h.alt() - h.agl())) / -d.y;
+        return t > 1.0 && t < Balance.TPOD_RANGE ? from.add(d.scale(t)) : null;
     }
 
     @SubscribeEvent
@@ -193,15 +223,13 @@ public final class ClientPodCam {
         double f = event.getMouseSensitivity() * 0.6 + 0.2, k = f * f * f * 8.0 * 0.15 / Balance.TPOD_ZOOMS[zoom];
         CockpitHudPayload h = ClientCockpitBridge.hud();
         double dx = mc.mouseHandler.getXVelocity(), dy = mc.mouseHandler.getYVelocity() * (mc.options.invertYMouse().get() ? -1.0 : 1.0);
-        if (phase == 0 && (h == null || !h.lasing())) {
-            az = (float) Mth.clamp(az + dx * k, -Balance.TPOD_CAM_AZ, Balance.TPOD_CAM_AZ);
-            el = (float) Mth.clamp(el + dy * k, Balance.TPOD_CAM_EL_MIN, Balance.TPOD_CAM_EL_MAX);
-        } else if (phase == 0 && mc.level != null && (dx != 0.0 || dy != 0.0)) {
-            if (!dragging(mc)) { pAz = az; pEl = el; }
-            pAz = (float) Mth.clamp(pAz + dx * k, -Balance.TPOD_CAM_AZ, Balance.TPOD_CAM_AZ);
-            pEl = (float) Mth.clamp(pEl + dy * k, Balance.TPOD_CAM_EL_MIN, Balance.TPOD_CAM_EL_MAX);
-            slewPend = true;
-            slewAt = mc.level.getGameTime();
+        if (phase == 0 && (dx != 0.0 || dy != 0.0)) {
+            slewX += dx * k;
+            slewY += dy * k;
+            if (h != null && h.lasing() && mc.level != null) {
+                slewPend = true;
+                slewAt = mc.level.getGameTime();
+            }
         }
         event.setMouseSensitivity(-0.2 / 0.6);
         event.setCinematicCameraEnabled(false);
@@ -316,13 +344,14 @@ public final class ClientPodCam {
             Vec3 sp = new Vec3(h.px(), h.py(), h.pz());
             rng = String.format("%,d", Math.round(sp.distanceTo(cam.position())));
             pos = String.format("%d / %d / %d", Mth.floor(sp.x), Mth.floor(sp.y), Mth.floor(sp.z));
-        }
+        } else if (hold != null) rng = "~" + String.format("%,d", Math.round(hold.distanceTo(cam.position())));
         g.drawString(font, Component.translatable("hud.wmd.podcam.range", rng), 8, hh - 25, WmdUi.TEXT, false);
         if (!pos.isEmpty()) g.drawString(font, Component.translatable("hud.wmd.podcam.spot", pos), 8, hh - 13, WmdUi.TEXT_MUTED, false);
-        Component hint = Component.translatable("hud.wmd.podcam.hint", ClientCockpit.DESIG.getTranslatedKeyMessage(), ClientCockpit.PODCAM.getTranslatedKeyMessage());
+        Component hint = Component.translatable("hud.wmd.podcam.hint", ClientCockpit.DESIG.getTranslatedKeyMessage(), ClientAutopilot.AUTOPILOT.getTranslatedKeyMessage(),
+                ClientCockpit.PODCAM.getTranslatedKeyMessage());
         g.drawString(font, hint, w - 8 - font.width(hint), hh - 19, WmdUi.TEXT_DIM, false);
         if (mc.level.getGameTime() - enteredAt < 4) g.fill(0, 0, w, hh, 0xFF000000);
     }
 
-    public static void clearStatics() { pod = null; cam = null; phase = 0; ClientPodPage.clearStatics(); }
+    public static void clearStatics() { pod = null; cam = null; phase = 0; forgetView(); ClientPodPage.clearStatics(); }
 }

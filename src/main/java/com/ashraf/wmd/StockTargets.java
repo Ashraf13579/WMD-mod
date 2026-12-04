@@ -85,6 +85,19 @@ final class StockTargets {
             public ItemStack unload(ServerLevel sl) { return wb.unload(); }
             public boolean unloadable() { return true; }
         };
+        if (be instanceof RotaryBayBlockEntity rb) return new Target() {
+            public BlockPos pos() { return rb.getBlockPos(); }
+            public String group() { return blockId(rb); }
+            public ItemStack current() { return rb.loaded() < 0 ? ItemStack.EMPTY : AirStores.stack(rb.loaded(), 1); }
+            public String fill() { return rb.count() + " / 4"; }
+            public boolean accepts(ItemStack one) { int k = AirStores.kindOf(one); return k >= 0 && rb.accepts(k); }
+            public boolean full() { return rb.count() >= 4; }
+            public ItemStack pick(Container s) { return full() ? ItemStack.EMPTY : store(s, k -> rb.accepts(k)); }
+            public int roomFor(ItemStack one) { return accepts(one) ? Math.max(0, 4 - rb.count()) : 0; }
+            public boolean load(ServerLevel sl, ItemStack one) { int k = AirStores.kindOf(one); return k >= 0 && rb.load(k, AirStores.freqOf(one)); }
+            public ItemStack unload(ServerLevel sl) { return rb.unload(); }
+            public boolean unloadable() { return true; }
+        };
         if (be instanceof GunPodBlockEntity gp) return new Target() {
             public BlockPos pos() { return gp.getBlockPos(); }
             public String group() { return blockId(gp); }

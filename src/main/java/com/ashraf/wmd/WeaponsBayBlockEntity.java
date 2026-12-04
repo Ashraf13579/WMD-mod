@@ -45,6 +45,7 @@ public class WeaponsBayBlockEntity extends ProcessUnitBlockEntity implements Own
     private AirMissiles.LockSource pendLock;
     private String pendName = "";
     private int pendSpot = -1;
+    private UUID[] pendTrack;
     private Vec3 pendGps;
     private String pendGpsLabel = "";
     private int[] pendGlide;
@@ -133,7 +134,8 @@ public class WeaponsBayBlockEntity extends ProcessUnitBlockEntity implements Own
     }
 
     boolean accepts(int kind) { BombType b = AirStores.bomb(kind); if (b != null) return !b.heavy || b == BombType.PENETRATOR;
-        return kind == AirMissiles.HEAT || kind == AirMissiles.RADAR || kind == AirMissiles.METEOR || kind == AirMissiles.ARM || kind == AirMissiles.AGM || AirStores.isDrop(kind); }
+        if (kind == AirMissiles.HEAVY) return JetDamage.hasAt(level, worldPosition, AirframeUpgrade.YF12);
+        return kind == AirMissiles.HEAT || kind == AirMissiles.RADAR || kind == AirMissiles.METEOR || kind == AirMissiles.ARM || kind == AirMissiles.AGM || kind == AirMissiles.AGM_FF || AirStores.isDrop(kind); }
 
     boolean load(int kind) { return load(kind, 1); }
 
@@ -236,12 +238,18 @@ public class WeaponsBayBlockEntity extends ProcessUnitBlockEntity implements Own
         }
         pendSpot = -1;
         pendGps = null;
-        if (loaded == AirMissiles.AGM) {
+        pendTrack = null;
+        if (loaded == AirMissiles.AGM_FF) {
+            pendTrack = TargetingPodBlockEntity.trackAboard(sl, ship);
+            if (pendTrack == null) return AirMissiles.NO_TRACK;
+            target = null;
+            lock = null;
+        } else if (loaded == AirMissiles.AGM) {
             if (AirStations.agmGps(ship)) {
                 String[] lbl = { "" };
                 pendGps = AirStations.gpsPoint(sl, getOwner(), ship, from, dir, lbl);
                 pendGpsLabel = lbl[0];
-                if (pendGps == null) return "no GPS target (pod spot, laser spot or command center target)";
+                if (pendGps == null) return "no GPS target (pod spot, typed X Z, laser spot or command center target)";
             } else {
                 pendSpot = AirStations.agmSpot(sl, getOwner(), from, dir);
                 if (pendSpot < 0) return "no laser spot ahead (designate one: targeting pod, laser tripod)";
@@ -289,7 +297,9 @@ public class WeaponsBayBlockEntity extends ProcessUnitBlockEntity implements Own
                 : AirMissiles.refinedShot(AirStores.refined(loaded, storeFreq), () -> loaded == AirMissiles.AGM
                         ? (pendGps != null ? AirMissiles.fireAgmGps(sl, getOwner(), ax[0], ax[1], carrier, ship, pendGps, pendGpsLabel, null)
                                 : AirMissiles.fireAgm(sl, getOwner(), ax[0], ax[1], carrier, ship, pendSpot, null))
-                        : AirMissiles.fire(sl, loaded, getOwner(), ax[0], ax[1], carrier, ship, pendTarget, null, pendEmitter, pendLock, null, pendName));
+                        : loaded == AirMissiles.AGM_FF
+                                ? (pendTrack == null ? AirMissiles.NO_TRACK : AirMissiles.fireSeeker(sl, getOwner(), ax[0], ax[1], carrier, ship, pendTrack[0], pendTrack[1], null))
+                                : AirMissiles.fire(sl, loaded, getOwner(), ax[0], ax[1], carrier, ship, pendTarget, null, pendEmitter, pendLock, null, pendName));
         pendLock = null;
         if (r != null) {
             Wmd.LOGGER.info("Weapons bay at {}: launch refused after the doors opened: {}", worldPosition, r);

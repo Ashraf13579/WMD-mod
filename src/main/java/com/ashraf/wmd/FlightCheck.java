@@ -77,10 +77,12 @@ public final class FlightCheck {
         double grav = ph == null ? Balance.FC_GRAVITY : Math.abs(ph[2]);
         double weight = Math.max(1.0, s.mass()) * grav;
         double cruise = top * Balance.FC_CRUISE_SHARE;
-        int wings = SableBridge.countLiftBlocks(sl, ship);
+        double[] plates = SableBridge.liftPlates(sl, ship);
+        int wings = (int) Math.round(plates[0] + plates[1]);
         double pressure = ph == null ? AirEngineBlockEntity.airPressure(sl, s.worldCenter().y) : ph[0];
         double aoa = Math.toRadians(Balance.FC_CRUISE_AOA);
-        double perSpeed = wings * Balance.FC_LIFT_K * pressure * Math.sin(aoa) * Math.cos(aoa);
+        double mAoa = Math.toRadians(Balance.FC_MODJET_AOA);
+        double perSpeed = (plates[0] * Math.sin(aoa) * Math.cos(aoa) + plates[1] * Math.sin(mAoa) * Math.cos(mAoa)) * Balance.FC_LIFT_K * pressure;
         double lift = perSpeed * cruise;
         double stall = perSpeed > 1.0E-6 ? weight / perSpeed : -1.0;
         int[] charge = PowerCoreBlockEntity.chargeOf(sl, ship);

@@ -29,7 +29,7 @@ import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public abstract class ProcessUnitBlockEntity extends BlockEntity implements GeoBlockEntity, MachinePorts, GuiMachine, EmpVulnerable, Owned {
+public abstract class ProcessUnitBlockEntity extends BlockEntity implements GeoBlockEntity, MachinePorts, GuiMachine, EmpVulnerable, Owned, PaintState.Host {
 
     private static class Buffer extends EnergyStorage {
         Buffer(int capacity, int maxReceive) { super(capacity, maxReceive, 0); }
@@ -438,6 +438,13 @@ public abstract class ProcessUnitBlockEntity extends BlockEntity implements GeoB
 
     private boolean baseOwned() { return security() == baseOwner.security(); }
 
+    private final PaintState basePaint = new PaintState();
+    @Override public PaintState paint() { return basePaint; }
+    @Override public void paintChanged() {
+        setChanged();
+        if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
@@ -447,6 +454,7 @@ public abstract class ProcessUnitBlockEntity extends BlockEntity implements GeoB
         tag.putBoolean("running", running);
         for (int i = 0; i < UPGRADE_SLOTS; i++) if (!upgrades[i].isEmpty()) tag.put("upg" + i, upgrades[i].save(registries));
         if (baseOwned() && baseOwner.id() != null) baseOwner.write(tag);
+        basePaint.save(tag);
     }
 
     @Override
@@ -461,6 +469,7 @@ public abstract class ProcessUnitBlockEntity extends BlockEntity implements GeoB
             applyBuffer();
         }
         if (baseOwned() && tag.hasUUID("owner")) baseOwner.read(tag);
+        basePaint.load(tag, level != null && level.isClientSide);
         if (tag.contains("muf")) mufflerShown = tag.getInt("muf");
         flowTarget = tag.getInt("flowq") / 20.0F;
         levelTarget = tag.getInt("levelq") / 32.0F;
@@ -473,6 +482,7 @@ public abstract class ProcessUnitBlockEntity extends BlockEntity implements GeoB
         tag.putInt("flowq", syncedFlowQ < 0 ? 0 : syncedFlowQ);
         tag.putInt("levelq", syncedLevelQ < 0 ? 0 : syncedLevelQ);
         tag.putInt("muf", upgradeLevel(UpgradeItem.Type.MUFFLER));
+        basePaint.putSync(tag);
         return tag;
     }
 

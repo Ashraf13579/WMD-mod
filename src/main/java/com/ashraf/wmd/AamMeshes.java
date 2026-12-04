@@ -12,9 +12,11 @@ final class AamMeshes {
 
     static boolean big(String mesh) { return "aam_radar".equals(mesh) || "aam_arm".equals(mesh) || "aam_meteor".equals(mesh); }
 
-    static float radiusPx(String mesh) { return "aam_heavy".equals(mesh) ? HEAVY_R : "aam_agm".equals(mesh) ? AGM_R : big(mesh) ? RADAR_R : HEAT_R; }
+    static boolean agm(String mesh) { return "aam_agm".equals(mesh) || "aam_agm_ff".equals(mesh); }
 
-    static float lengthPx(String mesh) { return 2.0F * ("aam_heavy".equals(mesh) ? HEAVY_HL : "aam_agm".equals(mesh) ? AGM_HL : big(mesh) ? RADAR_HL : HEAT_HL); }
+    static float radiusPx(String mesh) { return "aam_heavy".equals(mesh) ? HEAVY_R : agm(mesh) ? AGM_R : big(mesh) ? RADAR_R : HEAT_R; }
+
+    static float lengthPx(String mesh) { return 2.0F * ("aam_heavy".equals(mesh) ? HEAVY_HL : agm(mesh) ? AGM_HL : big(mesh) ? RADAR_HL : HEAT_HL); }
 
     static float hangPx(String mesh) { return 2.0F * radiusPx(mesh) + LUG; }
 }

@@ -56,7 +56,7 @@ public class AirEngineRenderer implements BlockEntityRenderer<AirEngineBlockEnti
 
     @Override public AABB getRenderBoundingBox(AirEngineBlockEntity be) { return of(be).getRenderBoundingBox(be); }
     @Override public boolean shouldRenderOffScreen(AirEngineBlockEntity be) { return true; }
-    @Override public int getViewDistance() { return 192; }
+    @Override public int getViewDistance() { return Balance.JET_VIEW_DISTANCE; }
 
     static final class Variant extends StagedUnitRenderer<AirEngineBlockEntity> {
         private static final Set<String> ATTACH = Set.of("housing");
@@ -111,6 +111,8 @@ public class AirEngineRenderer implements BlockEntityRenderer<AirEngineBlockEnti
             TextureAtlasSprite sp = info.sprites[o];
             int col = info.tintIdx[o] >= 0 && be.getLevel() != null ? Minecraft.getInstance().getBlockColors().getColor(skin, be.getLevel(), be.getBlockPos(), info.tintIdx[o]) : 0xFFFFFF;
             int r = (col >> 16) & 255, g = (col >> 8) & 255, bl = col & 255;
+            int paint = be instanceof PaintState.Host ph ? ph.paint().primary() : 0;
+            if (paint != 0) { r = (r * ((paint >> 16) & 255)) / 255; g = (g * ((paint >> 8) & 255)) / 255; bl = (bl * (paint & 255)) / 255; }
 
             int ia, ib, id;
             float d;

@@ -13,6 +13,9 @@ import net.minecraft.world.phys.Vec3;
 
 public class EjectedCanopyEntity extends Entity {
 
+    private static final EntityDataAccessor<Boolean> MODULAR = SynchedEntityData.defineId(EjectedCanopyEntity.class, EntityDataSerializers.BOOLEAN);
+
+    private static final EntityDataAccessor<Integer> KIT = SynchedEntityData.defineId(EjectedCanopyEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> TANDEM = SynchedEntityData.defineId(EjectedCanopyEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> TINT = SynchedEntityData.defineId(EjectedCanopyEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> TUMBLE = SynchedEntityData.defineId(EjectedCanopyEntity.class, EntityDataSerializers.FLOAT);
@@ -34,6 +37,11 @@ public class EjectedCanopyEntity extends Entity {
     }
 
     public boolean tandem() { return entityData.get(TANDEM); }
+
+    public boolean modular() { return entityData.get(MODULAR); }
+    void modular(boolean m) { entityData.set(MODULAR, m); }
+    public int kit() { return entityData.get(KIT); }
+    void kit(int k) { entityData.set(KIT, k); }
     public int tint() { return entityData.get(TINT); }
     public float tumble(float pt) { return Mth.lerp(pt, tumbleO, entityData.get(TUMBLE)); }
 
@@ -62,8 +70,8 @@ public class EjectedCanopyEntity extends Entity {
         }
     }
 
-    @Override protected void defineSynchedData(SynchedEntityData.Builder b) { b.define(TANDEM, false); b.define(TINT, 0); b.define(TUMBLE, 0.0F); }
-    @Override protected void readAdditionalSaveData(CompoundTag tag) { age = tag.getInt("age"); landedAt = tag.contains("landed") ? tag.getInt("landed") : -1; entityData.set(TANDEM, tag.getBoolean("tandem")); entityData.set(TINT, tag.getInt("tint")); }
-    @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putInt("age", age); if (landedAt >= 0) tag.putInt("landed", landedAt); tag.putBoolean("tandem", tandem()); tag.putInt("tint", tint()); }
+    @Override protected void defineSynchedData(SynchedEntityData.Builder b) { b.define(TANDEM, false); b.define(MODULAR, false); b.define(KIT, 0); b.define(TINT, 0); b.define(TUMBLE, 0.0F); }
+    @Override protected void readAdditionalSaveData(CompoundTag tag) { age = tag.getInt("age"); landedAt = tag.contains("landed") ? tag.getInt("landed") : -1; entityData.set(TANDEM, tag.getBoolean("tandem")); entityData.set(MODULAR, tag.getBoolean("modular")); entityData.set(KIT, tag.getInt("kit")); entityData.set(TINT, tag.getInt("tint")); }
+    @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putInt("age", age); if (landedAt >= 0) tag.putInt("landed", landedAt); tag.putBoolean("tandem", tandem()); tag.putBoolean("modular", modular()); tag.putInt("kit", kit()); tag.putInt("tint", tint()); }
     @Override public boolean isPickable() { return false; }
 }

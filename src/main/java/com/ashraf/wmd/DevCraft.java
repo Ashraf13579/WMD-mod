@@ -36,10 +36,28 @@ public final class DevCraft {
         event.getDispatcher().register(Commands.literal("wmd").requires(s -> s.hasPermission(2)).then(Commands.literal("dev").requires(TestCmds::test)
                 .then(Commands.literal("airfield")
                         .then(Commands.literal("f16").executes(c -> f16(c.getSource())))
+                        .then(Commands.literal("modjet").executes(c -> modjet(c.getSource())))
+                        .then(fleetCmd())
                         .then(Commands.literal("f35").executes(c -> f35(c.getSource())))
                         .then(Commands.literal("ac130").executes(c -> ac130(c.getSource()))))
+                .then(fleetCmd())
                 .then(Commands.literal("testboat").executes(c -> boat(c.getSource())))
                 .then(Commands.literal("heli").executes(c -> heli(c.getSource())))));
+    }
+
+    private static final int FLEET_ROOM = 20;
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> fleetCmd() {
+        var cmd = Commands.literal("fleet")
+                .executes(c -> fleet(c.getSource(), null, false))
+                .then(Commands.literal("bare").executes(c -> fleet(c.getSource(), null, true)));
+        for (AirframeType t : AirframeType.values()) {
+            String key = t.preset;
+            cmd.then(Commands.literal(key)
+                    .executes(c -> fleet(c.getSource(), key, false))
+                    .then(Commands.literal("bare").executes(c -> fleet(c.getSource(), key, true))));
+        }
+        return cmd;
     }
 
     static void say(CommandSourceStack src, String s) { src.sendSuccess(() -> Component.literal(s), false); }
@@ -153,6 +171,206 @@ public final class DevCraft {
             say(src, errs.size() + " block(s) could not be placed:");
             for (String e : errs) say(src, "  " + e);
         }
+    }
+
+    private static void part(ServerLevel sl, ServerPlayer pl, Frame f, int x, int y, int z, String id, Direction localFacing, Direction mount, boolean mirror) {
+        BlockPos p = f.at(x, y, z);
+        BlockState st = B(id).defaultBlockState().setValue(MachineBlock.FACING, f.d(localFacing));
+        if (st.hasProperty(MachineBlock.MOUNT)) st = st.setValue(MachineBlock.MOUNT, mount);
+        if (mirror && st.hasProperty(WingParts.MIRROR)) st = st.setValue(WingParts.MIRROR, true);
+        if (B(id) instanceof MachineBlock mb) for (BlockPos l : mb.footprint(st)) {
+            BlockPos c = Machines.toWorld(p, st.getValue(MachineBlock.FACING), mount, l.getX(), l.getY(), l.getZ());
+            if (!c.equals(p)) sl.setBlock(c, AIR, Block.UPDATE_CLIENTS);
+        }
+        sl.setBlock(p, st, Block.UPDATE_ALL);
+        B(id).setPlacedBy(sl, p, st, pl, ItemStack.EMPTY);
+    }
+
+    private static int modjet(CommandSourceStack src) {
+        ServerPlayer pl = src.getPlayer();
+        BlockPos o = DevAirfield.origin(src);
+        if (pl == null || o == null || gated(src)) return 0;
+        ServerLevel sl = src.getLevel();
+        Frame f = new Frame(o.offset(-30, 2, -40), Direction.NORTH);
+        clear(sl, f, -8, 8, -2, 5, -6, 13);
+        Direction n = Direction.NORTH, up = Direction.UP;
+
+        part(sl, pl, f, 0, 0, -2, "mod_nose_stealth", n, up, false);
+        part(sl, pl, f, 0, 0, 1, "mod_cockpit_hull", Direction.SOUTH, up, false);
+        part(sl, pl, f, 0, 1, 3, "mod_bay_mid", n, up, false);
+        for (int s = -1; s <= 1; s += 2) {
+            part(sl, pl, f, s * 2, 0, 3, "mod_intake_side", n, up, s < 0);
+            part(sl, pl, f, s * 2, 1, 2, "mod_wing_swept", n, up, s < 0);
+        }
+        part(sl, pl, f, 0, 1, 7, "mod_tail_twin", n, up, false);
+
+        part(sl, pl, f, 0, 0, 6, "twin_jet", n, up, false);
+        part(sl, pl, f, 0, 0, 2, "weapons_bay", n, up, false);
+        part(sl, pl, f, -1, 0, 4, "jet_power_core", n, up, false);
+        for (int s = -1; s <= 1; s += 2) for (int z = 2; z <= 3; z++) part(sl, pl, f, s, 0, z, "fuel_tank", n, up, false);
+        part(sl, pl, f, 0, 1, 4, "service_receptacle", n, Direction.SOUTH, false);
+
+        part(sl, pl, f, 0, 0, -3, "landing_gear", n, up, false);
+        part(sl, pl, f, -3, 0, 2, "landing_gear", n, up, false);
+        part(sl, pl, f, 3, 0, 2, "landing_gear", n, up, false);
+        if (sl.getBlockEntity(f.at(0, 0, -3)) instanceof LandingGearBlockEntity g) for (int i = 0; i < 4 && g.role() != LandingGearBlockEntity.NOSE; i++) g.cycleRole();
+        part(sl, pl, f, 0, -1, 8, "tailhook", n, up, false);
+
+        part(sl, pl, f, 0, 0, -4, "nose_radar", n, up, false);
+        for (int s = -1; s <= 1; s += 2) {
+            part(sl, pl, f, s, 1, 3, "countermeasure_dispenser", n, Direction.DOWN, false);
+            part(sl, pl, f, s * 4, 0, 2, "pylon", n, up, false);
+        }
+        part(sl, pl, f, -1, 1, 2, "air_brake", n, up, false);
+        part(sl, pl, f, -1, 1, 6, "air_brake", n, up, false);
+        part(sl, pl, f, 0, 1, 8, "drag_chute", n, up, false);
+        part(sl, pl, f, -5, 0, 2, "gun_pod", n, up, false);
+        part(sl, pl, f, 5, 0, 2, "jammer_pod", n, up, false);
+        int fuel = jetFuel(sl, f, -1, 0, 4, n);
+        for (int s = -1; s <= 1; s += 2) for (int z = 2; z <= 3; z++) fuel += jetFuel(sl, f, s, 0, z, n);
+        report(src, "Modular jet", f.at(0, 0, 0), fuel, new ArrayList<>(), "Assemble it, then /wmd dev arm and the flight check (C).");
+        return 1;
+    }
+
+    private static int fleet(CommandSourceStack src, String filter, boolean bareOnly) {
+        ServerPlayer pl = src.getPlayer();
+        if (pl == null || gated(src)) return 0;
+        ServerLevel sl = src.getLevel();
+        Direction facing = pl.getDirection();
+        if (facing.getAxis() == Direction.Axis.Y) facing = Direction.NORTH;
+        Direction right = facing.getClockWise();
+        BlockPos base = BlockPos.containing(pl.getX(), Math.floor(pl.getY()) - 1.0, pl.getZ()).relative(facing, 18);
+        if (base.getY() + FLEET_ROOM >= sl.getMaxBuildHeight()) {
+            src.sendFailure(Component.literal("Too high: the world ends at y " + (sl.getMaxBuildHeight() - 1) + ". Stand below y " + (sl.getMaxBuildHeight() - FLEET_ROOM) + " (the jets start on a tarmac under you)."));
+            return 0;
+        }
+        BlockState tarmac = Blocks.GRAY_CONCRETE.defaultBlockState();
+        BlockState stripe = Blocks.WHITE_CONCRETE.defaultBlockState();
+        BlockState sub = Blocks.STONE.defaultBlockState();
+
+        AirframeType[] types = AirframeType.values();
+        int count = 0;
+        for (AirframeType t : types) if (filter == null || filter.equals(t.preset)) count++;
+        JetDesign.Preset[] presets = new JetDesign.Preset[count];
+        int[] exts = new int[count];
+        int next = 0;
+        for (AirframeType t : types) {
+            if (filter != null && !filter.equals(t.preset)) continue;
+            for (JetDesign.Preset p : JetDesign.PRESETS) if (t.preset.equals(p.key())) {
+                long bare = JetDesign.Opt.ONEPIECE.set(p.design(), 1), all = bare;
+                for (JetDesign.Opt o : new JetDesign.Opt[] { JetDesign.Opt.U_SHIELD, JetDesign.Opt.U_DECOY, JetDesign.Opt.U_VECTOR, JetDesign.Opt.U_ARMOUR,
+                        JetDesign.Opt.U_BOOSTER, JetDesign.Opt.U_RACK }) if (o.applies(all)) all = o.set(all, 1);
+                if (bareOnly) {
+                    presets[next++] = new JetDesign.Preset(p.key(), bare);
+                } else {
+                    exts[next] = JetDesign.fillExt(all);
+                    presets[next++] = new JetDesign.Preset(p.key(), all);
+                }
+            }
+        }
+        int cols = Math.min(6, Math.max(1, presets.length)), spacingX = 28, spacingZ = 34;
+        int startX = -((cols - 1) * spacingX) / 2;
+
+        int minX = startX - 15, maxX = startX + (cols - 1) * spacingX + 15;
+        int minZ = -14, maxZ = (presets.length - 1) / cols * spacingZ + 22;
+        for (int gx = minX; gx <= maxX; gx++) {
+            for (int gz = minZ; gz <= maxZ; gz++) {
+                BlockPos floor = base.relative(right, gx).relative(facing, gz);
+                sl.setBlock(floor.below(), sub, Block.UPDATE_CLIENTS);
+                boolean mark = (gz == -10 || gz == spacingZ - 10) && Math.floorMod(gx - startX, spacingX) == 0;
+                sl.setBlock(floor, mark ? stripe : tarmac, Block.UPDATE_CLIENTS);
+                for (int y = 1; y <= 10; y++) sl.setBlock(floor.above(y), AIR, Block.UPDATE_CLIENTS);
+            }
+        }
+
+        int assembled = 0;
+        int[] rotaryLoad = { AirMissiles.RADAR, AirMissiles.METEOR, AirMissiles.ARM, AirMissiles.HEAT };
+        for (int i = 0; i < presets.length; i++) {
+            JetDesign.Preset preset = presets[i];
+            int col = i % cols, row = i / cols;
+            int ox = startX + col * spacingX;
+            int oz = row * spacingZ;
+            BlockPos origin = base.relative(right, ox).relative(facing, oz).above(2);
+            List<JetDesign.Cell> cells = JetDesign.cells(preset.design(), exts[i]);
+            java.util.LinkedHashSet<BlockPos> shipBlocks = new java.util.LinkedHashSet<>();
+
+            for (JetDesign.Cell c : cells) {
+                BlockPos p = Machines.toWorld(origin, facing, c.x(), c.y(), c.z());
+                BlockState st = GantryCabinetBlockEntity.buildState(c, facing);
+                Block b = st.getBlock();
+                if (b instanceof MachineBlock mb) {
+                    Direction f = st.getValue(MachineBlock.FACING), m = Machines.mount(st);
+                    for (BlockPos l : mb.footprint(st)) {
+                        BlockPos q = Machines.toWorld(p, f, m, l.getX(), l.getY(), l.getZ());
+                        if (!q.equals(p)) sl.setBlock(q, AIR, Block.UPDATE_CLIENTS);
+                    }
+                }
+                sl.setBlock(p, st, Block.UPDATE_ALL);
+                b.setPlacedBy(sl, p, st, pl, ItemStack.EMPTY);
+                shipBlocks.add(p.immutable());
+                if (b instanceof MachineBlock mb) {
+                    Direction f = st.getValue(MachineBlock.FACING), m = Machines.mount(st);
+                    for (BlockPos l : mb.footprint(st)) {
+                        BlockPos q = Machines.toWorld(p, f, m, l.getX(), l.getY(), l.getZ());
+                        if (!sl.getBlockState(q).isAir()) shipBlocks.add(q.immutable());
+                    }
+                }
+            }
+
+            int fuel = 0, missiles = 0, rounds = 0, cm = 0;
+            for (JetDesign.Cell c : cells) {
+                BlockPos p = Machines.toWorld(origin, facing, c.x(), c.y(), c.z());
+                net.minecraft.world.level.block.entity.BlockEntity be = sl.getBlockEntity(p);
+                if (be instanceof PowerCoreBlockEntity core) {
+                    core.energy().receiveEnergy(core.energy().getMaxEnergyStored(), false);
+                    IFluidHandler h = core.fluidPort(p, Machines.dirToWorld(facing, Direction.WEST));
+                    if (h != null) fuel += h.fill(new FluidStack(WmdFluids.JET_FUEL.source().get(), Balance.CORE_TANK_MB), IFluidHandler.FluidAction.EXECUTE);
+                    core.setChanged();
+                } else if (be instanceof FuelTankBlockEntity tank) {
+                    IFluidHandler h = tank.fluidPort(p, Machines.dirToWorld(facing, Direction.NORTH));
+                    if (h != null) fuel += h.fill(new FluidStack(WmdFluids.JET_FUEL.source().get(), Balance.FUEL_TANK_MB), IFluidHandler.FluidAction.EXECUTE);
+                } else if (be instanceof LandingGearBlockEntity gear && c.x() == 0) {
+                    for (int k = 0; k < 4 && gear.role() != LandingGearBlockEntity.NOSE; k++) gear.cycleRole();
+                } else if (be instanceof RotaryBayBlockEntity rb) {
+                    for (int mk : rotaryLoad) if (rb.load(mk, 1)) missiles++;
+                } else if (be instanceof WeaponsBayBlockEntity wb) {
+                    if (wb.load(AirMissiles.RADAR, 1)) missiles++;
+                } else if (be instanceof AirStationBlockEntity st) {
+                    int mk = "launch_rail".equals(c.id()) ? AirMissiles.HEAT : AirMissiles.RADAR;
+                    while (!st.full() && st.load(mk, 1)) missiles++;
+                } else if (be instanceof GunPodBlockEntity gp) {
+                    int guard = 0;
+                    while (gp.rounds() + Balance.GPOD_BOX <= Balance.GPOD_ROUNDS && guard++ < 32) {
+                        if (!"message.wmd.gun_pod.loaded".equals(gp.loadBox())) break;
+                    }
+                    rounds += gp.rounds();
+                } else if (be instanceof RocketPodBlockEntity rp) {
+                    int guard = 0;
+                    while (rp.rockets() < Balance.RPOD_TUBES && guard++ < 32 && rp.loadOne()) missiles++;
+                } else if (be instanceof CountermeasureDispenserBlockEntity disp) {
+                    for (int k = 0; k < 16 && disp.reload(sl, AirMissiles.FLARE) == null; k++) cm += Balance.DISP_PER_ITEM;
+                    for (int k = 0; k < 16 && disp.reload(sl, AirMissiles.CHAFF) == null; k++) cm += Balance.DISP_PER_ITEM;
+                }
+            }
+
+            boolean onePiece = JetDesign.onePiece(preset.design()), upgraded = onePiece && !bareOnly;
+            java.util.Set<AirframeUpgrade> fitted = JetDesign.upgradeSet(preset.design(), exts[i]);
+            if (onePiece) for (JetDesign.Cell c : cells)
+                if (sl.getBlockEntity(Machines.toWorld(origin, facing, c.x(), c.y(), c.z())) instanceof JetCockpitBlockEntity cockpit) cockpit.setFramed(JetDesign.airframe(preset.design()), fitted);
+
+            String name = preset.key().toUpperCase(java.util.Locale.ROOT) + (upgraded ? " UPGRADED" : onePiece ? " ONE-PIECE" : "");
+            if (upgraded) say(src, "  " + name + " upgrades: " + fitted.stream().map(u -> u.id).sorted().collect(java.util.stream.Collectors.joining(", ")));
+            boolean ok = false;
+            if (SableBridge.active() && !shipBlocks.isEmpty()) {
+                List<BlockPos> list = new ArrayList<>(shipBlocks);
+                ok = SableBridge.assembleShip(sl, list.get(0), list, name) != null;
+                if (ok) assembled++;
+            }
+            say(src, String.format("  [%s] %s | %,d mB fuel | %d missiles | %d gun rds | %d CM%s",
+                    name, origin.toShortString(), fuel, missiles, rounds, cm, ok ? " (READY TO FLY)" : " (placed; assemble manually)"));
+        }
+        say(src, "Spawned " + presets.length + " " + (bareOnly ? "bare" : "upgraded") + " one-piece jet(s) (" + assembled + " assembled & ready to fly). Hop into any cockpit!");
+        return presets.length;
     }
 
     private static int f16(CommandSourceStack src) {

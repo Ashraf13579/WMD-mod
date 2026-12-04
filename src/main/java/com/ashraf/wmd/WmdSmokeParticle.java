@@ -11,7 +11,7 @@ import net.minecraft.util.Mth;
 
 public class WmdSmokeParticle extends TextureSheetParticle {
 
-    public enum Kind { BANK, TRAIL, FLAME, VAPOUR, GAS, SPARK, SPRAY, DUST, WAKE, CAVITY, CONTRAIL, HAZE, NAV }
+    public enum Kind { BANK, TRAIL, FLAME, VAPOUR, GAS, SPARK, SPRAY, DUST, WAKE, CAVITY, CONTRAIL, HAZE, NAV, JET }
 
     private final Kind kind;
     private float startSize, endSize;
@@ -152,6 +152,16 @@ public class WmdSmokeParticle extends TextureSheetParticle {
                 gravity = 0.0F;
                 hasPhysics = false;
                 shade = 1.0F;
+            }
+            case JET -> {
+                lifetime = 45 + random.nextInt(35);
+                startSize = 0.35F + random.nextFloat() * 0.2F;
+                endSize = 1.2F + random.nextFloat() * 0.6F;
+                maxAlpha = 0.7F;
+                friction = 0.9F;
+                gravity = -0.0006F;
+                hasPhysics = false;
+                shade = 0.34F + random.nextFloat() * 0.2F;
             }
             default -> {
                 lifetime = 40 + random.nextInt(30);

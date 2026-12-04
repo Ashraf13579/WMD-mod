@@ -60,7 +60,12 @@ public class WmdJeiPlugin implements IModPlugin {
     private static volatile mezz.jei.api.runtime.IJeiRuntime runtime;
 
     @Override
-    public void onRuntimeAvailable(mezz.jei.api.runtime.IJeiRuntime rt) { runtime = rt; }
+    public void onRuntimeAvailable(mezz.jei.api.runtime.IJeiRuntime rt) {
+        runtime = rt;
+
+        List<ItemStack> old = com.ashraf.wmd.JetRecipe.retiredStacks();
+        if (!old.isEmpty()) rt.getIngredientManager().removeIngredientsAtRuntime(mezz.jei.api.constants.VanillaTypes.ITEM_STACK, old);
+    }
 
     @Override
     public void onRuntimeUnavailable() { runtime = null; }
@@ -78,6 +83,10 @@ public class WmdJeiPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(mezz.jei.api.registration.IGuiHandlerRegistration reg) {
+        reg.addGuiContainerHandler(com.ashraf.wmd.JetConsoleScreen.class, new mezz.jei.api.gui.handlers.IGuiContainerHandler<com.ashraf.wmd.JetConsoleScreen>() {
+            @Override
+            public List<net.minecraft.client.renderer.Rect2i> getGuiExtraAreas(com.ashraf.wmd.JetConsoleScreen screen) { return screen.kitExtraAreas(); }
+        });
         reg.addGuiContainerHandler(com.ashraf.wmd.MachineScreen.class, new mezz.jei.api.gui.handlers.IGuiContainerHandler<com.ashraf.wmd.MachineScreen>() {
             @Override
             public List<net.minecraft.client.renderer.Rect2i> getGuiExtraAreas(com.ashraf.wmd.MachineScreen screen) { return screen.kitExtraAreas(); }

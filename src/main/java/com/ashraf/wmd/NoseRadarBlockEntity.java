@@ -60,8 +60,8 @@ public class NoseRadarBlockEntity extends ProcessUnitBlockEntity implements Owne
     public boolean switchedOn() { return !off; }
     public boolean jammed() { return level instanceof ServerLevel sl && EmpField.jammed(sl, worldPosition); }
     public void setOn(boolean on) { if (off == on) { off = !on; if (off) { inCone = List.of(); tYaw = Float.NaN; } sync(); } }
-    public double range() { return Balance.NOSE_RANGE; }
-    public double lockRange() { return Balance.AIR_NOSE_LOCK_RANGE; }
+    public double range() { return Balance.NOSE_RANGE * JetDamage.radarFactor(level, worldPosition); }
+    public double lockRange() { return Balance.AIR_NOSE_LOCK_RANGE * JetDamage.radarFactor(level, worldPosition); }
     public double searchCone() { return Balance.NOSE_SEARCH_CONE; }
     public double lockGimbal() { return Balance.AIR_NOSE_GIMBAL; }
 
@@ -135,7 +135,7 @@ public class NoseRadarBlockEntity extends ProcessUnitBlockEntity implements Owne
         if (!AirGate.on()) return;
         Vec3 at = at(), f = boresight();
         List<AirPicture.Seen> out = new ArrayList<>();
-        for (AirPicture.Seen s : AirPicture.seenFrom(sl, at, Balance.NOSE_RANGE, ship)) {
+        for (AirPicture.Seen s : AirPicture.seenFrom(sl, at, range(), ship)) {
             Vec3 d = s.a().pos().subtract(at);
             double l = d.length();
             if (l > 1.0E-6 && Math.toDegrees(Math.acos(Mth.clamp(d.dot(f) / l, -1.0, 1.0))) > Balance.NOSE_SEARCH_CONE) continue;

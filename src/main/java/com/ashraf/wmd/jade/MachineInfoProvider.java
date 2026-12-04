@@ -97,6 +97,14 @@ public final class MachineInfoProvider implements IBlockComponentProvider, IServ
         BlockEntity be = level.getBlockEntity(ctl);
         if (be == null) return;
         CompoundTag t = new CompoundTag();
+
+        com.ashraf.wmd.JetCockpitBlockEntity jet = com.ashraf.wmd.JetCockpitBlockEntity.frameAt(level, ctl);
+        if (jet == null && be instanceof com.ashraf.wmd.JetCockpitBlockEntity jc && jc.frameNameKey() != null) jet = jc;
+        if (jet != null) {
+            if (be instanceof com.ashraf.wmd.ModWingBlockEntity) { ctl = jet.getBlockPos(); be = jet; }
+            String jk = jet.frameNameKey();
+            if (jk != null) t.putString("jet", jk);
+        }
         if (!ctl.equals(pos)) t.putLong("ctl", ctl.asLong());
 
         Owned owned = be instanceof Owned ow ? ow : Access.ownerAt(level, ctl);
@@ -347,7 +355,9 @@ public final class MachineInfoProvider implements IBlockComponentProvider, IServ
         CompoundTag t = data.getCompound(KEY);
         IThemeHelper theme = IThemeHelper.get();
 
-        if (t.contains("ctl")) {
+        if (t.contains("jet")) {
+            tip.replace(JadeIds.CORE_OBJECT_NAME, theme.title(Component.translatable(t.getString("jet"))));
+        } else if (t.contains("ctl")) {
             BlockState cs = accessor.getLevel().getBlockState(BlockPos.of(t.getLong("ctl")));
             if (!cs.isAir()) tip.replace(JadeIds.CORE_OBJECT_NAME, theme.title(cs.getBlock().getName()));
         }

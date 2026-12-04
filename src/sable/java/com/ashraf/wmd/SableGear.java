@@ -143,6 +143,8 @@ final class SableGear {
         ff = clamp(ff, (chock ? Balance.GEAR_MU : Balance.GEAR_BRAKE_MU) * fn);
         f.fma(fs, side).fma(ff, fwd);
 
+        if (g.reverser && g.braking() && Math.abs(vf) > Balance.GEAR_PARK_SPEED) f.fma(-Math.signum(vf) * mi * Balance.JETUP_REVERSE_DECEL, fwd);
+
         if (bar != null) {
             double want = clamp((barLen - g.towLen) * Balance.TOW_GAIN, Balance.TOW_SPEED_MAX);
             f.fma(clamp((want - v.dot(bar)) * m / Balance.TOW_TAU, m * Balance.TOW_ACCEL), bar);

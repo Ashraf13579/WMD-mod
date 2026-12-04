@@ -45,6 +45,8 @@ public class PowerCoreBlockEntity extends ProcessUnitBlockEntity implements CcAn
 
     private float shaftAng, prevShaftAng, shaftSpeed;
 
+    Direction servicePort(Direction local) { return Machines.dirToWorld(getBlockState().getValue(MachineBlock.FACING), Machines.mount(getBlockState()), local); }
+
     public PowerCoreBlockEntity(BlockPos pos, BlockState state) {
         super(AirBlocks.POWER_CORE_BE.get(), pos, state, 0, Balance.CORE_BUFFER_FE, Balance.CORE_RECEIVE_FE);
     }

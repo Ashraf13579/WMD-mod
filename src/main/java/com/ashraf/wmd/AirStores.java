@@ -128,7 +128,7 @@ final class AirStores {
         if (!Config.Server.bombAllowed(t)) return "that bomb is switched off on this server";
         if (t != BombType.GLIDE) return null;
         Vec3 gp = AirStations.gpsPoint(sl, owner, ship, from, dir, new String[] { "" });
-        if (gp == null) return "no GPS target for the glide bomb (pod spot, laser spot or command center target)";
+        if (gp == null) return "no GPS target for the glide bomb (pod spot, typed X Z, laser spot or command center target)";
         if (Math.hypot(gp.x - from.x, gp.z - from.z) > Balance.GLIDE_RANGE) return "the glide target is out of range (" + (int) Balance.GLIDE_RANGE + " blocks)";
         glide[0] = new int[] { net.minecraft.util.Mth.floor(gp.x), net.minecraft.util.Mth.floor(gp.z) };
         return null;

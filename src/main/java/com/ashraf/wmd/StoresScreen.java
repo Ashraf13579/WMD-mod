@@ -2,6 +2,7 @@ package com.ashraf.wmd;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -13,10 +14,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 public class StoresScreen extends Screen {
 
-    static final int PW = 220, PH = 150, ROW = 18;
+    static final int PW = 220, PH = 190, ROW = 18;
+    private static final int CCRP_Y = 106;
     private static final int[] GROUP_COL = { 0xFF3A7BD5, 0xFFD58A3A, 0xFF3AC2D5, 0xFF8FE3A8 };
     private final CompoundTag tag;
     private int x0, y0;
+    private EditBox boxX, boxZ;
+    private WmdUi.KitButton onButton, gapButton;
+    private boolean ccrpOn, ccrpTarget;
+    private int ccrpGap;
 
     private StoresScreen(CompoundTag tag) {
         super(Component.translatable("gui.wmd.stores.title"));
@@ -29,6 +35,7 @@ public class StoresScreen extends Screen {
     protected void init() {
         x0 = (width - PW) / 2;
         y0 = (height - PH) / 2;
+        if (tag.contains("cockpit")) ccrpRows();
         if (tag.contains("depot")) {
             WmdUi.KitButton b = new WmdUi.KitButton(x0 + PW - 96, y0 + PH - 22, 88, 14, Component.translatable("gui.wmd.stores.stock_here"), x -> {
                 CompoundTag a = new CompoundTag();
@@ -44,6 +51,44 @@ public class StoresScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
+
+    private void ccrpRows() {
+        CompoundTag s = tag.getCompound("ccrp");
+        ccrpOn = !s.getBoolean("off");
+        ccrpGap = Ccrp.spacingIndex(s);
+        ccrpTarget = s.contains("x");
+        onButton = new WmdUi.KitButton(x0 + 8, y0 + CCRP_Y, 100, 14, onLabel(), b -> { ccrpOn = !ccrpOn; onButton.setMessage(onLabel()); sendCcrp(); });
+        gapButton = new WmdUi.KitButton(x0 + 112, y0 + CCRP_Y, 100, 14, gapLabel(), b -> { ccrpGap = (ccrpGap + 1) % Balance.CCRP_SPACING.length; gapButton.setMessage(gapLabel()); sendCcrp(); });
+        boxX = new EditBox(font, x0 + 20, y0 + CCRP_Y + 18, 52, 14, Component.literal("X"));
+        boxZ = new EditBox(font, x0 + 88, y0 + CCRP_Y + 18, 52, 14, Component.literal("Z"));
+        boxX.setMaxLength(9); boxZ.setMaxLength(9);
+        if (ccrpTarget) { boxX.setValue(String.valueOf(s.getInt("x"))); boxZ.setValue(String.valueOf(s.getInt("z"))); }
+        addRenderableWidget(onButton);
+        addRenderableWidget(gapButton);
+        addRenderableWidget(boxX);
+        addRenderableWidget(boxZ);
+        addRenderableWidget(new WmdUi.KitButton(x0 + 144, y0 + CCRP_Y + 18, 32, 14, Component.translatable("gui.wmd.stores.ccrp_set"), b -> {
+            if (number(boxX) == null || number(boxZ) == null) return;
+            ccrpTarget = true; sendCcrp(); WmdUi.confirm();
+        }));
+        addRenderableWidget(new WmdUi.KitButton(x0 + 180, y0 + CCRP_Y + 18, 32, 14, Component.translatable("gui.wmd.stores.ccrp_clear"), b -> {
+            ccrpTarget = false; boxX.setValue(""); boxZ.setValue(""); sendCcrp();
+        }));
+    }
+
+    private Component onLabel() { return Component.translatable(ccrpOn ? "gui.wmd.stores.ccrp_on" : "gui.wmd.stores.ccrp_off"); }
+
+    private Component gapLabel() { return Component.translatable("gui.wmd.stores.ccrp_gap", Balance.CCRP_SPACING[ccrpGap]); }
+
+    private static Integer number(EditBox b) {
+        try { return Integer.parseInt(b.getValue().trim()); } catch (NumberFormatException e) { return null; }
+    }
+
+    private void sendCcrp() {
+        Integer x = number(boxX), z = number(boxZ);
+        boolean target = ccrpTarget && x != null && z != null;
+        PacketDistributor.sendToServer(new CcrpSetPayload(BlockPos.of(tag.getLong("cockpit")), ccrpOn, ccrpGap, target, target ? x : 0, target ? z : 0));
+    }
 
     private boolean overTab(double mx, double my, int i) { return WmdUi.over(mx, my, x0 - 23, y0 + 22 + i * 24, 23, 22); }
 
@@ -92,6 +137,10 @@ public class StoresScreen extends Screen {
         WmdUi.drawFit(g, font, line, x0 + 8, y0 + PH - 40, PW - 16, WmdUi.TEXT_MUTED);
         WmdUi.drawFit(g, font, Component.translatable(dep ? (tag.getBoolean("parked") ? "gui.wmd.stores.hint_depot" : "gui.wmd.stores.hint_air") : "gui.wmd.stores.hint_away"),
                 x0 + 8, y0 + PH - 18, PW - 112, WmdUi.TEXT_DIM);
+        if (deckTab) {
+            g.drawString(font, "X", x0 + 10, y0 + CCRP_Y + 21, WmdUi.TEXT_MUTED, false);
+            g.drawString(font, "Z", x0 + 78, y0 + CCRP_Y + 21, WmdUi.TEXT_MUTED, false);
+        }
         super.render(g, mx, my, pt);
         if (deckTab && overTab(mx, my, 1)) g.renderTooltip(font, Component.translatable("gui.wmd.stores.tab_deck"), mx, my);
         else if (deckTab && overTab(mx, my, 0)) g.renderTooltip(font, Component.translatable("gui.wmd.stores.tab_stores"), mx, my);

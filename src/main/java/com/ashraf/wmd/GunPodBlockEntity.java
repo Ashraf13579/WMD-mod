@@ -41,7 +41,11 @@ public class GunPodBlockEntity extends ProcessUnitBlockEntity implements Owned, 
     private float barrelRate, hatch;
 
     public GunPodBlockEntity(BlockPos pos, BlockState state) {
-        super(AirBlocks.GUN_POD_BE.get(), pos, state, 0, 1, 0);
+        this(AirBlocks.GUN_POD_BE.get(), pos, state);
+    }
+
+    protected GunPodBlockEntity(net.minecraft.world.level.block.entity.BlockEntityType<? extends GunPodBlockEntity> type, BlockPos pos, BlockState state) {
+        super(type, pos, state, 0, 1, 0);
     }
 
     public boolean flush() { return flush; }
@@ -171,6 +175,19 @@ public class GunPodBlockEntity extends ProcessUnitBlockEntity implements Owned, 
         return paid || spin > 0;
     }
 
+    protected int gun(ServerLevel sl) { return Balance.GUN_20MM; }
+
+    static SoundEvent burstSound(int gun) {
+        return switch (gun) {
+            case Balance.GUN_25MM -> WmdSounds.GUN_25MM_BURST.get();
+            case Balance.GUN_30MM -> WmdSounds.GUN_30MM_BURST.get();
+            case Balance.GUN_GAU8 -> WmdSounds.GUN_GAU8_BURST.get();
+            default -> WmdSounds.GPOD_BURST.get();
+        };
+    }
+
+    protected UUID shipId() { return ship; }
+
     private void burst(ServerLevel sl, long now) {
         int n = Math.min(rounds, Balance.GPOD_ROUNDS_PER_BURST);
         if (!AirGate.on() || n <= 0 || ship == null) return;
@@ -178,32 +195,39 @@ public class GunPodBlockEntity extends ProcessUnitBlockEntity implements Owned, 
         Vec3[] ray = muzzleRay(sl);
         if (ray == null) return;
         Vec3 m = ray[0], dir = ray[1];
+        final int gun = gun(sl), maxHits = Balance.GUN_MAX_HITS[gun];
         SableBridge.ShipInfo own = SableBridge.shipInfo(sl, ship);
         Vec3 ownVel = own == null ? Vec3.ZERO : ShipDefence.velocity(sl, own);
         AirGuns.Jet jet = AirGuns.boresightTarget(sl, ship, m, dir, Balance.GPOD_RANGE, Balance.GPOD_CONE);
         Vec3 to = m.add(dir.scale(Balance.GPOD_RANGE));
         int hits = 0;
+        boolean struck = false;
         if (jet != null) {
             double rel = jet.vel().subtract(ownVel).length() * 20.0;
-            double p = AirGuns.roundHit(jet.dist(), Balance.GPOD_RANGE, jet.blocks(), rel);
-            hits = AirGuns.burst(sl, jet.id(), m, jet.pos(), n, p, Balance.GPOD_MAX_BLOCKS, getOwner());
+            double p = AirGuns.roundHit(jet.dist(), Balance.GPOD_RANGE, jet.blocks(), rel, Balance.GUN_AIR_SPEED_REF);
+            hits = AirGuns.burst(sl, jet.id(), m, jet.pos(), n, p, maxHits, getOwner(), Balance.GUN_RND_DMG[gun], Balance.GUN_HARD[gun]);
             to = m.add(dir.scale(jet.dist()));
+            struck = hits > 0;
         } else {
             Object[] g = TargetingPodBlockEntity.groundRay(sl, m, dir, Balance.GPOD_RANGE, ship);
             if (g != null) {
                 to = (Vec3) g[0];
+                struck = true;
                 if (g[1] instanceof UUID other) {
                     if (!other.equals(ship) && !ShipStrike.spare(sl, other, getOwner()))
-                        for (int i = 0; i < n && hits < Balance.GPOD_MAX_BLOCKS; i++)
-                            if (sl.random.nextDouble() < Balance.GUN_GROUND_CHEW) hits += ShipStrike.chew(sl, other, m, to.add(dir.scale(0.8)), 1, (float) Balance.CIWS_SHIP_MAX_HARDNESS, getOwner());
-                } else hits = AirGuns.chewGround(sl, to, dir, n, Balance.GPOD_MAX_BLOCKS, getOwner());
+                        for (int i = 0; i < n && hits < maxHits; i++)
+                            if (sl.random.nextDouble() < Balance.GUN_CHEW[gun]) hits += ShipStrike.chew(sl, other, m, to.add(dir.scale(0.8)), 1, Balance.GUN_HARD[gun], getOwner());
+                } else hits = AirGuns.chewGround(sl, to, dir, n, maxHits, getOwner(), Balance.GUN_CHEW[gun], Balance.GUN_HARD[gun]);
             }
         }
+        Vec3 stop = AirGuns.livingHits(sl, ship, m, to, struck, n, gun, getOwner());
+        if (stop != to) { to = stop; hits = Math.max(hits, 1); }
+        if (gun == Balance.GUN_GAU8) JetDamage.recoil(sl, ship);
         HeatLog.fired(sl, worldPosition, getOwner());
         PacketDistributor.sendToPlayersNear(sl, null, m.x, m.y, m.z, 600, new CiwsFirePayload(worldPosition, m.x, m.y, m.z, to.x, to.y, to.z, hits > 0));
         if (now >= nextSound) {
-            playOnce(sl, WmdSounds.GPOD_BURST.get(), Balance.SND_RELEASE, 1.0F);
-            nextSound = now + Balance.GPOD_SOUND_TICKS;
+            playOnce(sl, burstSound(gun), Balance.SND_RELEASE, 1.0F);
+            nextSound = now + Balance.GUN_SOUND_TICKS[gun];
         }
         if (rounds == 0) sync();
     }

@@ -559,12 +559,20 @@ public final class Debris {
         return t != null && t >= now;
     }
 
+    private static final java.util.Map<UUID, Long> FALLING = Statics.server(new java.util.HashMap<>());
+
+    static void keepFalling(UUID id, long until) { if (id != null) FALLING.put(id, until); }
+
     private static void sweep(ServerLevel level, State st, long now) {
         Set<UUID> mine = new HashSet<>();
         for (Piece p : st.live) mine.add(p.id);
         GONE.values().removeIf(v -> v < now);
+        FALLING.values().removeIf(v -> v < now);
         for (SableBridge.DebrisScan s : SableBridge.debrisScan(level)) {
             if (mine.contains(s.id())) continue;
+            if (FALLING.getOrDefault(s.id(), 0L) > now) continue;
+            Long from = s.splitFrom() == null ? null : FALLING.get(s.splitFrom());
+            if (from != null && from > now && s.until() > now) { FALLING.put(s.id(), from); continue; }
             if (s.until() < 0) {
 
                 if (!NOT_REMNANT.contains(s.id()) && oursLately(s.splitFrom(), mine, now) && SableBridge.debrisRemnant(level, s.id())) {

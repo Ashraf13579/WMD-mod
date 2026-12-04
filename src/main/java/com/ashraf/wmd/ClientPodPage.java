@@ -34,6 +34,11 @@ final class ClientPodPage {
 
     private static float[] geo(String model) {
         return GEO.computeIfAbsent(model, m -> {
+
+            if (m.startsWith("mod_cockpit_")) {
+                float z = m.contains("tandem") ? -18.55F / 16.0F : -12.55F / 16.0F;
+                return new float[] { 3.1F / 16.0F, 25.4F / 16.0F, z, 2.05F / 16.0F, 1.75F / 16.0F, 1.0F, z };
+            }
             MeshModel mm = MeshModel.named(m);
             float[] b = { Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE };
             mm.forEachQuad("mfd_r", (v, i) -> { for (int k = 0; k < 4; k++) { int o = i + k * 8; for (int a = 0; a < 3; a++) { b[a] = Math.min(b[a], v[o + a]); b[a + 3] = Math.max(b[a + 3], v[o + a]); } } });

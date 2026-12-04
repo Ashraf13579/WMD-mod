@@ -371,6 +371,7 @@ public class WmdClient {
     static void registerParticles(net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(WmdParticles.LAUNCH_SMOKE.get(), sprites -> new WmdSmokeParticle.Provider(sprites, WmdSmokeParticle.Kind.BANK));
         event.registerSpriteSet(WmdParticles.TRAIL_SMOKE.get(), sprites -> new WmdSmokeParticle.Provider(sprites, WmdSmokeParticle.Kind.TRAIL));
+        event.registerSpriteSet(WmdParticles.JET_SMOKE.get(), sprites -> new WmdSmokeParticle.Provider(sprites, WmdSmokeParticle.Kind.JET));
         event.registerSpriteSet(WmdParticles.ROCKET_FLAME.get(), sprites -> new WmdSmokeParticle.Provider(sprites, WmdSmokeParticle.Kind.FLAME));
         event.registerSpriteSet(WmdParticles.VAPOUR.get(), sprites -> new WmdSmokeParticle.Provider(sprites, WmdSmokeParticle.Kind.VAPOUR));
         event.registerSpriteSet(WmdParticles.GAS_CLOUD.get(), sprites -> new WmdSmokeParticle.Provider(sprites, WmdSmokeParticle.Kind.GAS));
@@ -518,5 +519,6 @@ public class WmdClient {
 
         Wmd.LOGGER.info("HELLO FROM CLIENT SETUP");
         Wmd.LOGGER.info("MINECRAFT NAME >> {}", Minecraft.getInstance().getUser().getName());
+        DhBridge.initModels();
     }
 }

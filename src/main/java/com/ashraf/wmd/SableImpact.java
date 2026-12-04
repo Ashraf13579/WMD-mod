@@ -171,6 +171,7 @@ final class SableImpact {
         @Override
         public boolean shouldBlockExplode(Explosion explosion, BlockGetter reader, BlockPos pos, BlockState state, float power) {
             if (!allowedBlock(pos)) return false;
+            if (ModWingBlockEntity.struck(level, SableBridge.shipIdAt(level, pos), pos) != null) return false;
             if (!Config.Server.canBreakShip(level, BlockPos.containing(SableBridge.worldPos(level, pos)))) return false;
             return super.shouldBlockExplode(explosion, reader, pos, state, power);
         }
@@ -381,9 +382,16 @@ final class SableImpact {
             if (st.isAir()) return true;
             if (st.getCollisionShape(level, p).isEmpty()) return true;
             float h = st.getDestroySpeed(level, p);
-            if (h < 0.0F || h > maxHardness) return false;
+            ModWingBlockEntity jet = ModWingBlockEntity.struck(level, shipId, p);
+            if (jet == null && (h < 0.0F || h > maxHardness)) return false;
             Vec3 w = SableBridge.toWorld(level, Vec3.atCenterOf(p));
             if (!Config.Server.canBreakShip(level, BlockPos.containing(w))) return false;
+            if (jet != null) {
+                level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, st), w.x, w.y, w.z, 4, 0.3, 0.3, 0.3, 0.05);
+                level.playSound(null, w.x, w.y, w.z, st.getSoundType().getHitSound(), net.minecraft.sounds.SoundSource.BLOCKS, 0.9F, 0.8F + level.random.nextFloat() * 0.3F);
+                if (!JetDamage.round(level, shipId, p, Balance.MODJET_ROUND_DAMAGE)) jet.applyDamage(level, Balance.MODJET_ROUND_DAMAGE);
+                return ++count[0] < maxBlocks;
+            }
             if (ch.getBlockEntity(p) instanceof net.minecraft.world.Container c) {
                 for (int i = 0; i < c.getContainerSize(); i++) {
                     net.minecraft.world.item.ItemStack s = c.getItem(i);

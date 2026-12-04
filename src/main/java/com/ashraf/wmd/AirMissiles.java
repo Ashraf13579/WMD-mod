@@ -34,8 +34,13 @@ public final class AirMissiles {
 
     public static final int HEAT = 0, RADAR = 1, ARM = 2, AGM = 3;
 
+    public static final int AGM_FF = 6;
+    static final String NO_TRACK = "no seeker lock: hold a vehicle or craft with the targeting pod (T)";
+
+    static boolean isAgm(int kind) { return kind == AGM || kind == AGM_FF; }
+
     public static final int METEOR = 4, HEAVY = 5;
-    public static final String[] NAMES = { "heat", "radar", "arm", "agm", "meteor", "heavy" };
+    public static final String[] NAMES = { "heat", "radar", "arm", "agm", "meteor", "heavy", "agm_ff" };
 
     static final String HIT = "hit", MISS = "self-destruct", DUD = "hit the ground", LOST = "lost the lock", DECOYED = "decoyed", GONE = "target gone", SHIELDED = "stopped by a forcefield", SHOT_DOWN = "shot down by a CIWS";
 
@@ -154,7 +159,7 @@ public final class AirMissiles {
     static boolean shootDown(ServerLevel level, long id, UUID by) {
         Shot s = flying(level, id);
         if (s == null) return false;
-        if (s.kind == AGM) agmBlast(level, s.pos, s);
+        if (isAgm(s.kind)) agmBlast(level, s.pos, s);
         else AirFrag.burst(level, s.pos, s.vel == null ? Vec3.ZERO : s.vel, s.kind, s.owner, null, null, null, s.refined);
         s.end = SHOT_DOWN;
         Wmd.LOGGER.info("Air missile {} ({}) shot down by a CIWS of {}", s.id, NAMES[s.kind], by);
@@ -186,7 +191,7 @@ public final class AirMissiles {
     public static String fire(ServerLevel level, int kind, UUID owner, Vec3 from, Vec3 dir, Vec3 carrierVel, UUID ownShip,
                               UUID ship, UUID entity, BlockPos emitter, LockSource lock, UUID devPlayer, String targetName) {
         if (!AirGate.on()) return "1.2 air battles are off (AirGate)";
-        if (kind < 0 || kind >= NAMES.length || kind == AGM) return "unknown seeker";
+        if (kind < 0 || kind >= NAMES.length || isAgm(kind)) return "unknown seeker";
         if (tooMany(level, owner)) return "too many missiles in the air";
         Vec3 t = targetPoint(level, ship, entity, emitter);
         if (t == null) return "no target";
@@ -203,7 +208,7 @@ public final class AirMissiles {
         s.blocks = si == null ? 0 : si.blockCount();
         if (radarLike(kind) && !guided(level, s, t, now)) return "no lock";
         SHOTS.add(s);
-        if (ship != null && warns(kind)) Rwr.launch(level, ship, s.id, from, owner, "mrm", false, now);
+        if (ship != null && (warns(kind) || (kind == HEAT && JetDamage.has(level, ship, AirframeUpgrade.WARNING_DOMES)))) Rwr.launch(level, ship, s.id, from, owner, "mrm", false, now);
         level.playSound(null, from.x, from.y, from.z, kind == HEAVY ? WmdSounds.AAM_HEAVY_LAUNCH.get() : WmdSounds.AAM_LAUNCH.get(), net.minecraft.sounds.SoundSource.HOSTILE,
                 Balance.SND_RELEASE, kind == HEAVY ? 1.0F : 1.1F);
         Wmd.LOGGER.info("Air missile {} ({}) fired at {} ({} blocks)", s.id, NAMES[kind], s.targetName, (int) from.distanceTo(t));
@@ -232,6 +237,22 @@ public final class AirMissiles {
         SHOTS.add(s);
         level.playSound(null, from.x, from.y, from.z, WmdSounds.AAM_LAUNCH.get(), net.minecraft.sounds.SoundSource.HOSTILE, Balance.SND_RELEASE, 0.9F);
         Wmd.LOGGER.info("Air missile {} (agm) fired at {} ({} blocks)", s.id, s.targetName, (int) from.distanceTo(t));
+        MusicTriggersHook.fire(level, "wmd:agm_fire", BlockPos.containing(from));
+        return null;
+    }
+
+    public static String fireSeeker(ServerLevel level, UUID owner, Vec3 from, Vec3 dir, Vec3 carrierVel, UUID ownShip, UUID entity, UUID craft, UUID devPlayer) {
+        if (!AirGate.on()) return "1.2 air battles are off (AirGate)";
+        Vec3 t = targetPoint(level, craft, craft == null ? entity : null, null);
+        if (t == null || owner == null || craft != null && craft.equals(ownShip)) return NO_TRACK;
+        if (tooMany(level, owner)) return "too many missiles in the air";
+        if (from.distanceTo(t) > Balance.AAM_RANGE[AGM_FF]) return "out of range (" + (int) from.distanceTo(t) + " > " + (int) Balance.AAM_RANGE[AGM_FF] + ")";
+        Vec3 v = dir.normalize().scale(Balance.AAM_LAUNCH_SPEED).add(carrierVel == null ? Vec3.ZERO : carrierVel);
+        Shot s = new Shot(FlightManager.get(level).nextShotId(), AGM_FF, owner, level.dimension(), level.getGameTime(), ownShip, craft, craft == null ? entity : null, null, null,
+                devPlayer, "seeker " + BlockPos.containing(t).toShortString(), from, v, t);
+        SHOTS.add(s);
+        level.playSound(null, from.x, from.y, from.z, WmdSounds.AAM_LAUNCH.get(), net.minecraft.sounds.SoundSource.HOSTILE, Balance.SND_RELEASE, 0.9F);
+        Wmd.LOGGER.info("Air missile {} (agm_ff) fired at {} ({} blocks)", s.id, s.targetName, (int) from.distanceTo(t));
         MusicTriggersHook.fire(level, "wmd:agm_fire", BlockPos.containing(from));
         return null;
     }
@@ -321,7 +342,7 @@ public final class AirMissiles {
     public static int deploy(ServerLevel level, UUID aircraft, Vec3 at, int type) {
         if (!AirGate.on() || aircraft == null || at == null || (type != FLARE && type != CHAFF)) return 0;
         long now = level.getGameTime();
-        Long last = LAST_DECOY.get(aircraft);
+        Long last = LAST_DECOY.get(cooldownKey(aircraft, type));
         if (last != null && now - last < Balance.AAM_DECOY_COOLDOWN) return COOLING;
         if (!take(aircraft, type)) return EMPTY;
         return throwSalvo(level, aircraft, at, type, now);
@@ -330,14 +351,18 @@ public final class AirMissiles {
     public static int salvo(ServerLevel level, UUID aircraft, Vec3 at, int type) {
         if (!AirGate.on() || aircraft == null || at == null || (type != FLARE && type != CHAFF)) return 0;
         long now = level.getGameTime();
-        Long last = LAST_DECOY.get(aircraft);
+        Long last = LAST_DECOY.get(cooldownKey(aircraft, type));
         if (last != null && now - last < Balance.AAM_DECOY_COOLDOWN) return COOLING;
         return throwSalvo(level, aircraft, at, type, now);
     }
 
+    private static UUID cooldownKey(UUID aircraft, int type) {
+        return type == FLARE ? aircraft : new UUID(~aircraft.getMostSignificantBits(), aircraft.getLeastSignificantBits());
+    }
+
     private static int throwSalvo(ServerLevel level, UUID aircraft, Vec3 at, int type, long now) {
         if (LAST_DECOY.size() > 256) LAST_DECOY.clear();
-        LAST_DECOY.put(aircraft, now);
+        LAST_DECOY.put(cooldownKey(aircraft, type), now);
 
         AirPicture.Aircraft ac = AirPicture.get(level, aircraft);
         Vec3 av = ac == null || ac.vel() == null ? Vec3.ZERO : ac.vel();
@@ -398,7 +423,7 @@ public final class AirMissiles {
 
     private static void ended(ServerLevel level, Shot s) {
         if (s.pos != null) {
-            boolean kill = s.kind != AGM && (HIT.equals(s.end) || DUD.equals(s.end) || SHOT_DOWN.equals(s.end));
+            boolean kill = !isAgm(s.kind) && (HIT.equals(s.end) || DUD.equals(s.end) || SHOT_DOWN.equals(s.end));
             double r2 = Balance.AAM_FX_RANGE * Balance.AAM_FX_RANGE;
 
             float rad = !kill || (s.kind == ARM && s.ship == null) ? 0.0F
@@ -449,11 +474,14 @@ public final class AirMissiles {
             if (s.pos.distanceTo(s.aim) < 4.0 || now - s.decoyAt > Balance.AAM_DECOY_TICKS) { selfDestruct(level, s); s.end = DECOYED; return; }
         } else if (t == null) {
             if (s.kind == AGM && !s.armQuiet) { s.armQuiet = true; s.aimVel = Vec3.ZERO; Wmd.LOGGER.info("Air missile {} (agm): the laser spot went out, flying to the last spot", s.id); }
-            else if (s.kind != ARM && s.kind != AGM) { s.end = GONE; return; }
+            else if (s.kind != ARM && !isAgm(s.kind)) { s.end = GONE; return; }
         } else {
             switch (s.kind) {
-                case HEAT -> renew = inGimbal(s, t) && !SmokeScreens.insideColumn(level, t.x, t.z)
-                        && (s.ship == null || s.pos.distanceTo(t) <= Balance.AAM_FUZE[HEAT] || AirHeat.rearAspect(level, s.ship, t, tv, s.pos, now));
+                case HEAT -> {
+                    renew = inGimbal(s, t) && !SmokeScreens.insideColumn(level, t.x, t.z)
+                            && (s.ship == null || s.pos.distanceTo(t) <= Balance.AAM_FUZE[HEAT] || AirHeat.rearAspect(level, s.ship, t, tv, s.pos, now));
+                    if (renew && s.ship != null && (now + s.id) % 10 == 0 && JetDamage.has(level, s.ship, AirframeUpgrade.WARNING_DOMES)) Rwr.launch(level, s.ship, s.id, s.pos, s.owner, "mrm", false, now);
+                }
                 case RADAR, METEOR, HEAVY -> {
                     if (!s.pitbull) {
                         renew = !s.lockLost && guided(level, s, t, now);
@@ -483,6 +511,7 @@ public final class AirMissiles {
                     renew = s.gpsAim != null || inGimbal(s, t);
                     if (!renew) { s.armQuiet = true; s.aimVel = Vec3.ZERO; Wmd.LOGGER.info("Air missile {} (agm): the spot left the seeker's view", s.id); }
                 }
+                case AGM_FF -> renew = !SmokeScreens.insideColumn(level, t.x, t.z);
                 default -> {}
             }
         }
@@ -498,7 +527,7 @@ public final class AirMissiles {
         Vec3 from = s.pos, to = s.pos.add(s.vel);
 
         if (level.getChunkSource().getChunkNow(BlockPos.containing(to).getX() >> 4, BlockPos.containing(to).getZ() >> 4) == null && !AirRockets.reach(level, to)) { s.end = MISS; return; }
-        if (CraftShield.stopsFlight(level, from, to, s.ownShip, s.kind == AGM ? Balance.CSH_AGM_R : Balance.AAM_FRAG_RADIUS[Math.min(s.kind, Balance.AAM_FRAG_RADIUS.length - 1)],
+        if (CraftShield.stopsFlight(level, from, to, s.ownShip, isAgm(s.kind) ? Balance.CSH_AGM_R : Balance.AAM_FRAG_RADIUS[Math.min(s.kind, Balance.AAM_FRAG_RADIUS.length - 1)],
                 WarheadType.HE, 1, "an air missile (" + NAMES[s.kind] + ")")) { s.pos = to; s.end = HIT; return; }
         double hitFrac = 1.0;
         BlockHitResult hit = SableBridge.clipWorld(level, new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()), null);
@@ -526,7 +555,9 @@ public final class AirMissiles {
             if (bd <= fuze && (passing || bd <= Balance.AAM_CONTACT) && !(age < 4 && s.ship != null && s.ship.equals(s.ownShip))) {
                 s.flown += from.distanceTo(bp);
                 s.pos = bp;
-                if (s.kind == AGM) agmBlast(level, bp, s);
+                Vec3 lured = isAgm(s.kind) || s.kind == ARM ? null : JetDamage.decoy(level, s.ship);
+                if (lured != null) { s.pos = lured; s.end = DUD; return; }
+                if (isAgm(s.kind)) agmBlast(level, bp, s);
                 else if (s.kind == ARM) {
                     UUID onShip = SableBridge.shipIdAt(level, s.emitter);
                     if (onShip == null) AirFrag.ground(level, s.emitter, s.vel, s.owner, s.refined);
@@ -539,7 +570,9 @@ public final class AirMissiles {
         if (hit != null) {
             s.flown += from.distanceTo(hit.getLocation());
             s.pos = hit.getLocation();
-            if (s.kind == AGM) { agmBlast(level, s.pos, s); s.end = s.aim != null && s.pos.distanceTo(s.aim) <= 3.0 ? HIT : DUD; return; }
+            if (isAgm(s.kind)) { agmBlast(level, s.pos, s); s.end = hitShip != null && hitShip.equals(s.ship) || s.aim != null && s.pos.distanceTo(s.aim) <= 3.0 ? HIT : DUD; return; }
+            Vec3 lured = s.kind == ARM || hitShip == null ? null : JetDamage.decoy(level, hitShip);
+            if (lured != null) { s.pos = lured; s.end = DUD; return; }
             if (hitShip != null) AirFrag.burst(level, s.pos, s.vel, s.kind, s.owner, hitShip, null, hitShip.equals(s.ship) ? s.plot : null, s.refined);
             else if (s.kind == ARM) AirFrag.ground(level, hit.getBlockPos(), s.vel, s.owner, s.refined);
             else AirFrag.burst(level, s.pos, s.vel, s.kind, s.owner, null, null, null, s.refined);
@@ -611,7 +644,7 @@ public final class AirMissiles {
         if (ForcefieldBlockEntity.LOADED.isEmpty()) return false;
         Forcefield.Crossing c = Forcefield.crossing(level, from, to);
         if (c == null || from.distanceTo(c.at()) > blockDist) return false;
-        if (!Forcefield.shellHit(level, c, 1, s.kind == AGM ? WarheadType.HE : WarheadType.FRAG)) return false;
+        if (!Forcefield.shellHit(level, c, 1, isAgm(s.kind) ? WarheadType.HE : WarheadType.FRAG)) return false;
         s.flown += from.distanceTo(c.at());
         s.pos = c.at();
         s.end = SHIELDED;

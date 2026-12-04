@@ -98,6 +98,7 @@ public final class WmdRecipes {
         lab();
         bay();
         droneLine();
+        jetGantry();
         bombLine();
         research();
         nodules();
@@ -333,6 +334,25 @@ public final class WmdRecipes {
         return Component.translatable("jei.wmd.bay.time", sec(Balance.bayRunTicks(stations)), n(Balance.bayRunFe(stations) / 1000L), n(Balance.BAY_FE_PER_TICK));
     }
 
+    private static void jetGantry() {
+        net.minecraft.client.multiplayer.ClientPacketListener c = net.minecraft.client.Minecraft.getInstance().getConnection();
+        if (c == null) return;
+        List<Proc> l = new ArrayList<>();
+        for (com.ashraf.wmd.JetRecipe.JetPage pg : com.ashraf.wmd.JetRecipe.pages(c.getRecipeManager(), c.registryAccess())) {
+            List<Proc.Ing> in = new ArrayList<>();
+            for (List<ItemStack> alt : pg.inputs()) in.add(any(alt));
+            ItemStack jet = stack("jet_cockpit", 1);
+            if (jet.isEmpty()) continue;
+            jet.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.translatable("gui.wmd.jetcon.p." + pg.preset()));
+            l.add(p(in, List.of(item(jet)), Component.translatable("jei.wmd.jet_gantry.how"), Component.translatable("jei.wmd.jet_gantry.parts")));
+        }
+        ItemStack console = stack("jet_console", 1), cab = stack("gantry_cabinet", 1);
+        List<ItemStack> cats = new ArrayList<>();
+        if (!console.isEmpty()) cats.add(console);
+        if (!cab.isEmpty()) cats.add(cab);
+        def("jet_gantry", Component.translatable("jei.wmd.jet_gantry"), console, cats, l);
+    }
+
     private static void bay() {
         List<Proc> l = new ArrayList<>();
         ItemStack[] missiles = { new ItemStack(Wmd.MISSILE_T1.get()), new ItemStack(Wmd.MISSILE_T2.get()), new ItemStack(Wmd.MISSILE_T3.get()) };
@@ -358,13 +378,13 @@ public final class WmdRecipes {
                 List.of(item(new ItemStack(Wmd.CRUISE_MISSILE.get()))), bayTime(1), note("jei.wmd.bay.stations_range", 1, 2),
                 note("jei.wmd.bay.cruise", Balance.CRUISE_FUEL_CANISTERS)));
 
-        String[] aam = { "aam_heat", "aam_radar", "aam_arm", "aam_agm", "aam_meteor", "aam_heavy" },
-                seek = { "heat_seeker", "radar_seeker", "arm_seeker", "laser_seeker", "radar_seeker", "datalink_seeker" };
+        String[] aam = { "aam_heat", "aam_radar", "aam_arm", "aam_agm", "aam_meteor", "aam_heavy", "aam_agm_ff" },
+                seek = { "heat_seeker", "radar_seeker", "arm_seeker", "laser_seeker", "radar_seeker", "datalink_seeker", "heat_seeker" };
         for (int k = 0; k < aam.length; k++) {
             ItemStack out = stack(aam[k], BayModuleBlockEntity.airYield(k));
             if (out.isEmpty() || stack(seek[k], 1).isEmpty()) continue;
             int t = BayModuleBlockEntity.airTier(k);
-            boolean agm = k == 3;
+            boolean agm = k == 3 || k == 6;
             String motor = BayModuleBlockEntity.airMotor(k).isEmpty() ? null : "motor_" + BayModuleBlockEntity.airMotor(k);
             l.add(p(List.of(any(parts(0, t, t, WmdRecipes::plain)), motor == null ? any(parts(1, t, t, WmdRecipes::plain)) : item(motor, 1), any(parts(2, t, t, WmdRecipes::plain)),
                             item("warhead_" + (agm ? "he_t1" : BayModuleBlockEntity.airWarhead(k)), 1), item(seek[k], 1)),

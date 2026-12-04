@@ -172,6 +172,16 @@ public class TargetingPodBlockEntity extends ProcessUnitBlockEntity implements O
         }
     }
 
+    public static UUID[] trackAboard(ServerLevel level, UUID ship) {
+
+        for (TargetingPodBlockEntity p : podsOf(level, ship)) {
+            if (!p.lasing) continue;
+            if (p.spotEntity != null) return new UUID[] { p.spotEntity, null };
+            if (p.spotShip != null && !p.spotShip.equals(ship)) return new UUID[] { null, p.spotShip };
+        }
+        return null;
+    }
+
     public static Vec3 spotAboard(ServerLevel level, UUID ship) {
         for (TargetingPodBlockEntity p : podsOf(level, ship)) if (p.lasing) { Vec3 w = p.spotWorld(level); if (w != null) return w; }
         return null;

@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 
 public class JetEngineBlockEntity extends AirEngineBlockEntity implements CopycatState.Host {
@@ -83,16 +84,44 @@ public class JetEngineBlockEntity extends AirEngineBlockEntity implements Copyca
     }
 
     private double abThrust() {
-        return switch (kind()) { case SINGLE -> Balance.JET1_AB; case TWIN -> Balance.JET2_AB; default -> Balance.JETS_THRUST; };
+        double own = switch (kind()) { case SINGLE -> Balance.JET1_AB; case TWIN -> Balance.JET2_AB; default -> Balance.JETS_THRUST; };
+        if (!abKit) return own;
+        return kind().afterburner() ? own * Balance.JETUP_AB_MORE : dryThrust() * Balance.JETUP_AB_KIT;
     }
 
-    private boolean abLit() { return kind().afterburner() && afterburner && state == RUNNING; }
+    private boolean abKit;
+
+    private boolean abLit() { return (kind().afterburner() || abKit) && afterburner && state == RUNNING; }
+
+    float[] paddleShown(float pt) {
+        float ab = Mth.lerp(pt, pAbK, cAbK), vec = Mth.lerp(pt, pNoz, cNoz);
+        float rx = ScrewPropellerBlockEntity.RX;
+        return new float[] { (float) Math.toRadians(5.0F * ab + vec) * rx, (float) Math.toRadians(-5.0F * ab + vec) * rx };
+    }
+
+    float[] flapsShown(float pt) {
+        float ab = Mth.lerp(pt, pAbK, cAbK), vec = Mth.lerp(pt, pNoz, cNoz);
+        boolean lit = cState == RUNNING || (cState != OFF && cN1 > 0.15F);
+        float cruise = lit ? 1.0F : 0.0F;
+        float base = PAD_CRUISE * cruise + (PAD_BURNER - PAD_CRUISE * cruise) * ab;
+        return new float[] { base + vec, -base + vec };
+    }
 
     private double vecMax() {
         return layout() == 1 ? Balance.JET_VEC_MAX : layout() == 2 ? Balance.JET_VFLAP_MAX : 0.0;
     }
 
     @Override protected double[] intakeLocal() { return new double[] { 0.0, 0.5, -0.45 }; }
+
+    @Override
+    protected Vec3 pushPoint(Vec3 nozzle) {
+        if (!(level instanceof ServerLevel sl) || ship == null) return nozzle;
+        double share = ModWingBlockEntity.thrustShare(sl, ship);
+        if (share == 1.0) return nozzle;
+        Vec3 world = SableBridge.shipPosition(sl, ship);
+        Vec3 balance = world == null ? null : SableBridge.toShip(sl, ship, world);
+        return balance == null ? nozzle : new Vec3(nozzle.x, balance.y + (nozzle.y - balance.y) * share, nozzle.z);
+    }
     @Override protected double[] thrustLocal() { return new double[] { 0.0, 0.5, 2.9 }; }
     @Override protected double airflow() { return Balance.JET_AIRFLOW; }
 
@@ -109,12 +138,12 @@ public class JetEngineBlockEntity extends AirEngineBlockEntity implements Copyca
     @Override protected double hitSize() { return kind() == JetEngineBlock.Kind.SINGLE ? 1.0 : kind() == JetEngineBlock.Kind.TWIN ? 1.5 : 2.0; }
     @Override protected boolean hotExhaust() { return true; }
     @Override protected double[] exhaustLocal() { return new double[] { 0.0, 0.5, kind() == JetEngineBlock.Kind.STEALTH ? 3.3 : 3.5 }; }
-    @Override protected boolean afterburnerClient() { return kind().afterburner() && cAb && runningClient(); }
+    @Override protected boolean afterburnerClient() { return cAb && runningClient(); }
     @Override protected boolean runningClient() { return cState == RUNNING || (cState != OFF && cN1 > 0.15F); }
 
     @Override
     protected double heatSignature() {
-        double h = abLit() ? Balance.HEAT_SIG_HOT : Balance.HEAT_SIG_TURBOFAN;
+        double h = (abLit() ? Balance.HEAT_SIG_HOT : Balance.HEAT_SIG_TURBOFAN) * JetDamage.heatFactor(level, worldPosition);
         return kind() == JetEngineBlock.Kind.STEALTH ? h * Balance.JETS_HEAT : h;
     }
 
@@ -125,6 +154,7 @@ public class JetEngineBlockEntity extends AirEngineBlockEntity implements Copyca
         if (!(getLevel() instanceof ServerLevel sl)) return false;
         orders(sl);
         if ((sl.getGameTime() + (worldPosition.asLong() & 15)) % Balance.PROP_BEAT == 0) {
+            abKit = JetDamage.has(sl, ship, AirframeUpgrade.AFTERBURNER);
             airBeat(sl);
             report(sl, share, state == RUNNING, 0.0, noz);
             int[] f = ShipPower.fuelAboard(sl, ship);
@@ -149,7 +179,7 @@ public class JetEngineBlockEntity extends AirEngineBlockEntity implements Copyca
                 n1 = approach(n1, target, (1.0F - idle) / (target > n1 ? Balance.JET_SPOOL_UP : Balance.JET_SPOOL_DOWN));
                 double thr = Math.max(0.0, (n1 - idle) / (1.0 - idle));
                 double full = Balance.JET_FUEL_PER_KT * dryThrust() / 1000.0;
-                fuelAcc += full * (Balance.JET_FUEL_IDLE_SHARE + (1.0 - Balance.JET_FUEL_IDLE_SHARE) * thr) * (abLit() ? Balance.JET_AB_FUEL : 1.0);
+                fuelAcc += full * JetDamage.burnFactor(sl, ship) * (Balance.JET_FUEL_IDLE_SHARE + (1.0 - Balance.JET_FUEL_IDLE_SHARE) * thr) * (abLit() ? Balance.JET_AB_FUEL : 1.0);
                 int burn = (int) fuelAcc;
                 if (burn > 0) {
                     fuelAcc -= burn;
@@ -160,10 +190,12 @@ public class JetEngineBlockEntity extends AirEngineBlockEntity implements Copyca
             }
         }
 
-        double[] s = state == RUNNING && vecMax() > 0.0 ? steerLocal(false) : new double[] { 0.0, 0.0 };
-        noz = approach(noz, (float) (s[1] * vecMax()), (float) Balance.JET_NOZZLE_RATE * 0.05F);
+        double most = JetDamage.vectorMax(sl, ship, vecMax());
+        double[] s = state == RUNNING && most > 0.0 ? steerLocal(false) : new double[] { 0.0, 0.0 };
+        if (s[1] < 0.0) s[1] *= JetStability.pull(ship, sl.getGameTime());
+        noz = approach(noz, (float) (s[1] * most), (float) Balance.JET_NOZZLE_RATE * 0.05F);
         double thrShare = state == RUNNING ? Math.max(0.0, (n1 - idle) / (1.0 - idle)) : 0.0;
-        double thrust = thrShare * (abLit() ? abThrust() : dryThrust()) * airShare(1.0);
+        double thrust = thrShare * (abLit() ? abThrust() : dryThrust()) * airShare(1.0) * JetDamage.thrustFactor(sl, ship);
         share = thrust / dryThrust();
         double tp = Math.toRadians(noz);
         setForce(thrust * Math.cos(tp), 0.0, thrust * Math.sin(tp));
@@ -220,13 +252,23 @@ public class JetEngineBlockEntity extends AirEngineBlockEntity implements Copyca
 
     float n1Shown() { return cN1; }
 
+    float fanAngleShown(float pt) { return (float) Mth.lerp(pt, pFan, fan) * RZ; }
+    boolean runningShown() { return cState == RUNNING || (cState != OFF && cN1 > 0.15F); }
+
     double[][] nozzlePlot(double[] e) {
         net.minecraft.world.phys.Vec3 c = plotPoint(e[0], e[1], e[2]), a = plotPoint(e[0] + e[3], e[1], e[2] + e[4]);
         net.minecraft.world.phys.Vec3 d = a.subtract(c).normalize();
         return new double[][] { { c.x, c.y, c.z }, { d.x, d.y, d.z } };
     }
 
+    static final java.util.Map<Long, FrameNozzles> FRAME_NOZZLES = Statics.client(new java.util.HashMap<>());
+    record FrameNozzles(long until, double[][] exits) {}
+
     double[][] exhausts() {
+        if (level != null && level.isClientSide && !FRAME_NOZZLES.isEmpty()) {
+            FrameNozzles f = FRAME_NOZZLES.get(worldPosition.asLong());
+            if (f != null && f.until() >= level.getGameTime()) return f.exits();
+        }
         return switch (kind()) {
             case SINGLE -> new double[][] { { 0.0, 0.5, 3.45, 0.0, 1.0 } };
             case STEALTH -> new double[][] { { -1.2, 0.4, 3.3, 0.0, 1.0 }, { 1.2, 0.4, 3.3, 0.0, 1.0 } };
@@ -288,7 +330,7 @@ public class JetEngineBlockEntity extends AirEngineBlockEntity implements Copyca
     }
     @Override protected float soundVolume() { return (kind() == JetEngineBlock.Kind.TWIN ? Balance.SND_GIANT : kind() == JetEngineBlock.Kind.SINGLE ? Balance.SND_HEAVY : Balance.SND_MACHINE) * (0.35F + 0.65F * cN1); }
     @Override protected float soundPitch() { return 0.8F + 0.3F * cN1 + 0.08F * cAbK; }
-    @Override protected SoundEvent overlaySound() { return kind().afterburner() ? WmdSounds.JET_AB_LOOP.get() : null; }
+    @Override protected SoundEvent overlaySound() { return kind().afterburner() || cAb ? WmdSounds.JET_AB_LOOP.get() : null; }
     @Override protected float overlayVolume() { return (kind() == JetEngineBlock.Kind.TWIN ? Balance.SND_GIANT : kind() == JetEngineBlock.Kind.SINGLE ? Balance.SND_HEAVY : Balance.SND_MACHINE) * cAbK; }
     @Override protected float overlayPitch() { return 0.95F + 0.1F * cN1; }
     @Override protected boolean soundAlive() { return cState != OFF || cN1 > 0.05F; }

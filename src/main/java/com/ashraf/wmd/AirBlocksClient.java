@@ -29,6 +29,7 @@ final class AirBlocksClient {
     static void screens(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) {
         event.register(AirBlocks.AMMO_DEPOT_MENU.get(), AmmoDepotScreen::new);
         event.register(AirBlocks.GANTRY_MENU.get(), GantryScreen::new);
+        event.register(AirBlocks.JET_CONSOLE_MENU.get(), JetConsoleScreen::new);
         CargoBlocksClient.screens(event);
     }
 
@@ -73,6 +74,68 @@ final class AirBlocksClient {
         MountedRenderer.register(event, AirBlocks.LAUNCH_RAIL_BE.get(), context -> new AirStationRenderer("launch_rail", 1, true));
 
         event.registerBlockEntityRenderer(AirBlocks.CONTROL_SURFACE_BE.get(), ControlSurfaceRenderer::new);
+        event.registerBlockEntityRenderer(AirBlocks.WING_SECTION_BE.get(), ClientStickers.WingDecalRenderer::new);
+        MountedRenderer.register(event, AirBlocks.MOD_WING_SWEPT_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.SWEPT));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_DELTA_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.DELTA));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_ATTACKER_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.ATTACKER));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_SWING_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.SWING));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_FORWARD_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.FORWARD));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_V_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_V));
+        MountedRenderer.register(event, AirBlocks.MOD_INTAKE_DSI_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.INTAKE_DSI));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_STEALTH_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.STEALTH_WING));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_ATTACKER_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_ATTACKER));
+        MountedRenderer.register(event, AirBlocks.MOD_VTOL_MID_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.VTOL_MID));
+        MountedRenderer.register(event, AirBlocks.MOD_COCKPIT_TANDEM_BE.get(), context -> new ModCockpitRenderer("mod_cockpit_tandem", 4));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_NEEDLE_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_NEEDLE));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_H_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_H));
+        MountedRenderer.register(event, AirBlocks.MOD_INTAKE_CHIN_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.INTAKE_CHIN));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_CARRIER_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.CARRIER_WING));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_T_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_T));
+        MountedRenderer.register(event, AirBlocks.MOD_MID_AWACS_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.MID_AWACS));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_DUCKBILL_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_DUCKBILL));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_NIGHTHAWK_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_NIGHTHAWK));
+        MountedRenderer.register(event, AirBlocks.MOD_COCKPIT_NIGHTHAWK_BE.get(), context -> new ModCockpitRenderer("mod_cockpit_nighthawk", 3));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_NIGHTHAWK_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NIGHTHAWK_WING));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_NIGHTHAWK_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_NIGHTHAWK));
+        MountedRenderer.register(event, AirBlocks.MOD_B2_WING_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.B2_WING));
+        MountedRenderer.register(event, AirBlocks.MOD_B2_REAR_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.B2_REAR));
+        MountedRenderer.register(event, AirBlocks.MOD_B2_FRONT_BE.get(), context -> new ModCockpitRenderer("mod_b2_front", 4));
+        MountedRenderer.register(event, AirBlocks.MOD_MID_SHIELD_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.MID_SHIELD));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_F22_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_F22));
+        MountedRenderer.register(event, AirBlocks.MOD_INTAKE_F22_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.INTAKE_F22));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_F22_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.WING_F22));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_F22_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_F22));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_F35_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_F35));
+        MountedRenderer.register(event, AirBlocks.MOD_INTAKE_F35_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.INTAKE_F35));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_F35_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.WING_F35));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_F35_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_F35));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_FA18_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_FA18));
+        MountedRenderer.register(event, AirBlocks.MOD_INTAKE_FA18_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.INTAKE_FA18));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_FA18_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.WING_FA18));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_FA18_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_FA18));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_F14_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_F14));
+        MountedRenderer.register(event, AirBlocks.MOD_INTAKE_F14_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.INTAKE_F14));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_F14_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.WING_F14));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_F14_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_F14));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_SU34_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.WING_SU34));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_SU34_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_SU34));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_A10_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_A10));
+        MountedRenderer.register(event, AirBlocks.MOD_WING_E3_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.WING_E3));
+        MountedRenderer.register(event, AirBlocks.INTERNAL_CANNON_BE.get(), context -> new CopycatUnitRenderer<InternalCannonBlockEntity>("internal_cannon", 2, -1, new float[0][]));
+        MountedRenderer.register(event, AirBlocks.ROTARY_BAY_BE.get(), context -> new RotaryBayRenderer());
+        MountedRenderer.register(event, AirBlocks.CREW_STATION_BE.get(), context -> new CopycatUnitRenderer<CrewStationBlockEntity>("crew_station", 1, -1, new float[0][]));
+        MountedRenderer.register(event, AirBlocks.MOD_SYSTEMS_PLUG_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.SYSTEMS));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_TWIN_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_TWIN));
+        MountedRenderer.register(event, AirBlocks.MOD_TAIL_SINGLE_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.TAIL_SINGLE));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_FIGHTER_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_FIGHTER));
+        MountedRenderer.register(event, AirBlocks.MOD_NOSE_STEALTH_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.NOSE_STEALTH));
+        MountedRenderer.register(event, AirBlocks.MOD_CANARD_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.CANARD));
+        MountedRenderer.register(event, AirBlocks.MOD_INTAKE_SIDE_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.INTAKE_SIDE));
+        MountedRenderer.register(event, AirBlocks.MOD_SPINE_DORSAL_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.SPINE_DORSAL));
+        MountedRenderer.register(event, AirBlocks.MOD_BELLY_HULL_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.BELLY_HULL));
+        MountedRenderer.register(event, AirBlocks.MOD_BAY_MID_BE.get(), context -> new ModWingRenderer(ModWingBlock.Kind.BAY_MID));
+        MountedRenderer.register(event, AirBlocks.MOD_COCKPIT_BE.get(), context -> new ModCockpitRenderer());
+        event.registerEntityRenderer(AirBlocks.DETACHED_AIRFRAME.get(), DetachedAirframeRenderer::new);
         MountedRenderer.register(event, AirBlocks.DISPENSER_BE.get(), context -> new CopycatUnitRenderer<CountermeasureDispenserBlockEntity>("countermeasure_dispenser", 1, -1, DISP_HOUSING));
 
         MountedRenderer.register(event, AirBlocks.NOSE_RADAR_BE.get(), context -> new NoseRadarRenderer());
@@ -90,9 +153,29 @@ final class AirBlocksClient {
         MountedRenderer.register(event, AirBlocks.ARRESTING_WIRE_BE.get(), context -> new ArrestingWireRenderer());
         MountedRenderer.register(event, AirBlocks.LIFT_FAN_BE.get(), context -> new CopycatUnitRenderer<LiftFanBlockEntity>("lift_fan", 1, 2, null));
         MountedRenderer.register(event, AirBlocks.DRAG_CHUTE_BE.get(), context -> new DragChuteRenderer());
+
+        MountedRenderer.register(event, AirBlocks.AIR_BRAKE_BE.get(), context -> new CopycatUnitRenderer<AirBrakeBlockEntity>("air_brake", 1, 2, null) {
+            @Override
+            public void render(AirBrakeBlockEntity be, float partialTick, com.mojang.blaze3d.vertex.PoseStack ps, net.minecraft.client.renderer.MultiBufferSource buffers, int light, int overlay) {
+                net.minecraft.world.level.block.state.BlockState st = be.getBlockState();
+                net.minecraft.core.Direction f = st.getValue(MachineBlock.FACING), m = Machines.mount(st);
+                boolean centered = false;
+                if (m == net.minecraft.core.Direction.UP && be.getLevel() != null) {
+                    net.minecraft.core.BlockPos sp = Machines.toWorld(be.getBlockPos(), f, m, 1, 0, 1);
+                    if (be.getLevel().getBlockState(sp).getBlock() instanceof ModWingBlock mw && (mw.kind == ModWingBlock.Kind.SPINE_DORSAL || mw.kind == ModWingBlock.Kind.BAY_MID)) {
+                        net.minecraft.core.Direction r = f.getClockWise();
+                        ps.pushPose();
+                        ps.translate(r.getStepX() * 0.5, 0.0, r.getStepZ() * 0.5);
+                        centered = true;
+                    }
+                }
+                try { super.render(be, partialTick, ps, buffers, light, overlay); } finally { if (centered) ps.popPose(); }
+            }
+        });
         MountedRenderer.register(event, AirBlocks.SURVEY_SCANNER_BE.get(), context -> new SurveyScannerRenderer());
         MountedRenderer.register(event, AirBlocks.GANTRY_RAIL_BE.get(), context -> new CopycatUnitRenderer<GantryRailBlockEntity>("gantry_rail", 1, 1, null));
         MountedRenderer.register(event, AirBlocks.GANTRY_CABINET_BE.get(), context -> new GantryCabinetRenderer());
+        MountedRenderer.register(event, AirBlocks.JET_CONSOLE_BE.get(), context -> new CopycatUnitRenderer<JetConsoleBlockEntity>("jet_console", 2, 1, null));
         MountedRenderer.register(event, AirBlocks.HELI_ROTOR_BE.get(), context -> new HeliRotorRenderer());
         MountedRenderer.register(event, AirBlocks.HELI_TAIL_BE.get(), context -> new CopycatUnitRenderer<HeliTailBlockEntity>("heli_tail", 1, 1, null));
         MountedRenderer.register(event, AirBlocks.HELI_TURBOSHAFT_BE.get(), context -> new CopycatUnitRenderer<HeliTurboshaftBlockEntity>("heli_turboshaft", 1, 2, null));

@@ -51,6 +51,10 @@ public final class AirPicture {
 
     public static double detectRange(double base, int blocks) { return base * sizeFactor(blocks); }
 
+    public static double detectRange(ServerLevel level, double base, Aircraft a) {
+        return detectRange(base, a.blocks()) * Math.pow(ModWingBlockEntity.shipRcsFactor(level, a.id()), 0.25);
+    }
+
     public static List<Aircraft> all(ServerLevel level) {
         if (!AirGate.on() || level == null) return List.of();
         Map<UUID, Aircraft> m = PICTURE.get(level.dimension());
@@ -72,7 +76,7 @@ public final class AirPicture {
         for (Aircraft a : all(level)) {
             if (a.id().equals(ownShip)) continue;
             if (Cloak.hidden(level, a.id())) continue;
-            double d = a.pos().distanceTo(sensor), r = detectRange(base, a.blocks());
+            double d = a.pos().distanceTo(sensor), r = detectRange(level, base, a);
             if (d <= r) out.add(new Seen(a, d, r));
         }
         out.sort(Comparator.comparingDouble(Seen::dist));
@@ -91,7 +95,7 @@ public final class AirPicture {
 
     public static List<Seen> allFrom(ServerLevel level, Vec3 sensor, double base) {
         List<Seen> out = new ArrayList<>();
-        for (Aircraft a : all(level)) out.add(new Seen(a, a.pos().distanceTo(sensor), detectRange(base, a.blocks())));
+        for (Aircraft a : all(level)) out.add(new Seen(a, a.pos().distanceTo(sensor), detectRange(level, base, a)));
         out.sort(Comparator.comparingDouble(Seen::dist));
         return out;
     }

@@ -55,6 +55,54 @@ public class ServiceArmBlockEntity extends ProcessUnitBlockEntity implements Own
 
     public static final int LIST = 4;
 
+    private static final java.util.Map<net.minecraft.resources.ResourceKey<Level>, java.util.Set<Long>> LIVE = Statics.server(new java.util.HashMap<>());
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level instanceof ServerLevel sl) LIVE.computeIfAbsent(sl.dimension(), k -> new java.util.HashSet<>()).add(worldPosition.asLong());
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level instanceof ServerLevel sl) {
+            java.util.Set<Long> s = LIVE.get(sl.dimension());
+            if (s != null) { s.remove(worldPosition.asLong()); if (s.isEmpty()) LIVE.remove(sl.dimension()); }
+        }
+        super.setRemoved();
+    }
+
+    static List<ServiceArmBlockEntity> near(ServerLevel sl, Vec3 at, UUID owner) {
+        List<ServiceArmBlockEntity> out = new ArrayList<>();
+        java.util.Set<Long> s = LIVE.get(sl.dimension());
+        if (s == null) return out;
+        double max = Balance.SA_REACH + 16.0;
+        for (long l : java.util.Set.copyOf(s)) {
+            BlockPos p = BlockPos.of(l);
+            if (!sl.isLoaded(p) || !(sl.getBlockEntity(p) instanceof ServiceArmBlockEntity a) || a.isRemoved()) continue;
+            if (owner != null && a.getOwner() != null && !ShipStrike.sameSide(owner, a.getOwner())) continue;
+            Vec3 w = SableBridge.worldPos(sl, p);
+            if (w.distanceToSqr(at) <= max * max) out.add(a);
+        }
+        return out;
+    }
+
+    boolean startFor(ServerLevel sl, UUID ship) {
+        if (ship == null || phase != P_IDLE) return false;
+        List<Cand> l = candidates(sl);
+        found = l.size();
+        setFound(l);
+        int row = rowOn(sl, ship);
+        if (row < 0) return false;
+        pinPos = foundPos.get(row);
+        targetText = foundText.get(row);
+        updatePinIdx();
+        go = true;
+        setChanged();
+        sync();
+        return true;
+    }
+
     private final FluidTank jet = new FluidTank(Balance.SA_JET_MB, fs -> fs.getFluid() == WmdFluids.JET_FUEL.source().get());
     private final FluidTank diesel = new FluidTank(Balance.SA_DIESEL_MB, fs -> fs.getFluid() == WmdFluids.DIESEL.source().get());
     private final OwnerData ownerData = new OwnerData();
@@ -351,6 +399,14 @@ public class ServiceArmBlockEntity extends ProcessUnitBlockEntity implements Own
 
     private record Cand(UUID ship, BlockEntity be, int kind, Vec3 local, double dist) {}
 
+    private static boolean isAircraft(ServerLevel sl, UUID ship) {
+        for (BlockPos p : SableBridge.blockEntitiesOn(sl, ship)) {
+            BlockEntity be = sl.getBlockEntity(p);
+            if (be instanceof ModWingBlockEntity || (be instanceof JetCockpitBlockEntity jc && jc.modular())) return true;
+        }
+        return false;
+    }
+
     private List<Cand> candidates(ServerLevel sl) {
         List<Cand> out = new ArrayList<>();
         String miss = "";
@@ -369,10 +425,14 @@ public class ServiceArmBlockEntity extends ProcessUnitBlockEntity implements Own
                 if (missDist == Double.MAX_VALUE) { missDist = Double.MAX_VALUE / 2; miss = "side|" + (s.name() == null || s.name().isBlank() ? "?" : s.name()); }
                 continue;
             }
+            boolean plane = isAircraft(sl, s.id());
+            boolean hasPort = false;
             for (BlockPos p : SableBridge.blockEntitiesOn(sl, s.id())) {
                 BlockEntity be = sl.getBlockEntity(p);
                 int kind = kindOf(be);
                 if (kind < 0) continue;
+                if (kind == 0) hasPort = true;
+                if (plane && kind != 0) continue;
                 Vec3[] pt = pointOf(sl, be, kind);
                 if (pt == null) continue;
                 Vec3 lp = toLocal(pt[0]), ln = dirToLocal(pt[1]);
@@ -384,6 +444,11 @@ public class ServiceArmBlockEntity extends ProcessUnitBlockEntity implements Own
                     continue;
                 }
                 out.add(new Cand(s.id(), be, kind, lp, hd + (kind == 0 ? 0.0 : 100.0)));
+            }
+            if (plane && !hasPort) {
+                Vec3 lp = toLocal(s.worldCenter());
+                double hd = Math.hypot(lp.x, lp.z);
+                if (hd < missDist) { missDist = hd; miss = "no_port|" + (s.name() == null || s.name().isBlank() ? "Plane" : s.name()) + String.format(" %.1f", hd); }
             }
         }
         if (!doneHere) { doneShip = null; donePos = null; }
@@ -492,11 +557,11 @@ public class ServiceArmBlockEntity extends ProcessUnitBlockEntity implements Own
         if (phase == P_IDLE) return idleWork(sl, now);
 
         BlockEntity tbe = targetBe(sl);
-        if (tKind == 0 && tbe instanceof ServiceReceptacleBlockEntity r && phase >= P_REACH && phase <= P_RELEASE && now % 10 == 0)
+        if (tKind == 0 && tbe instanceof ServiceReceptacleBlockEntity r && phase >= P_SLEW && phase <= P_RELEASE && (now == phaseStart || now % 10 == 0))
             r.armSignal(sl, phase == P_PUMP);
         if (phase == P_ATTACH || phase == P_PUMP) {
             if (breakCheck(sl, tbe)) return true;
-            if (phase == P_PUMP) { pump(sl, tbe); return true; }
+            if (phase == P_PUMP) { follow(sl, now); pump(sl, tbe); return true; }
         }
         if (!handOver(now)) return true;
         switch (phase) {
@@ -590,6 +655,18 @@ public class ServiceArmBlockEntity extends ProcessUnitBlockEntity implements Own
         double[] t = tip(p[A1], p[B], p[E], p[HD]);
         Vec3 l = planeToLocal(t[0], t[1], p[SL]);
         return wp(l.x, l.y, l.z);
+    }
+
+    private void follow(ServerLevel sl, long now) {
+        if ((now - phaseStart) % Balance.SA_FOLLOW_TICKS != 0 || now - phaseStart < phaseDur) return;
+        float[] s = target(sl, 0.05);
+        if (s == null) return;
+        s[K] = 1;
+        double[] a = tip(to[A1], to[B], to[E], to[HD]), b = tip(s[A1], s[B], s[E], s[HD]);
+        Vec3 la = planeToLocal(a[0], a[1], to[SL]), lb = planeToLocal(b[0], b[1], s[SL]);
+        if (la.distanceTo(lb) < Balance.SA_FOLLOW_MIN) return;
+        from = pose(now); to = s; phaseStart = now; phaseDur = Balance.SA_FOLLOW_TICKS; pDur = 0;
+        setChanged(); sync();
     }
 
     private boolean breakCheck(ServerLevel sl, BlockEntity be) {

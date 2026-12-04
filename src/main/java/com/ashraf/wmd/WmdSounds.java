@@ -1118,6 +1118,13 @@ public final class WmdSounds {
             () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "gpod_spin_loop")));
     public static final DeferredHolder<SoundEvent, SoundEvent> GPOD_BURST = SOUNDS.register("gpod_burst",
             () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "gpod_burst")));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> GUN_25MM_BURST = SOUNDS.register("gun_25mm_burst",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "gun_25mm_burst")));
+    public static final DeferredHolder<SoundEvent, SoundEvent> GUN_30MM_BURST = SOUNDS.register("gun_30mm_burst",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "gun_30mm_burst")));
+    public static final DeferredHolder<SoundEvent, SoundEvent> GUN_GAU8_BURST = SOUNDS.register("gun_gau8_burst",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "gun_gau8_burst")));
     public static final DeferredHolder<SoundEvent, SoundEvent> GPOD_RELOAD = SOUNDS.register("gpod_reload",
             () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "gpod_reload")));
 
@@ -1255,6 +1262,18 @@ public final class WmdSounds {
             () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "disp_reload")));
     public static final DeferredHolder<SoundEvent, SoundEvent> JATO_LATCH = SOUNDS.register("jato_latch",
             () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "jato_latch")));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> MODJET_HULL_DAMAGE = SOUNDS.register("modjet_hull_damage",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "modjet_hull_damage")));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> MODJET_SHEAR_TEAR = SOUNDS.register("modjet_shear_tear",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "modjet_shear_tear")));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> MODJET_PILOT_CAUTION = SOUNDS.register("modjet_pilot_caution",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "modjet_pilot_caution")));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> MODJET_BREAKUP = SOUNDS.register("modjet_breakup",
+            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "modjet_breakup")));
     public static final DeferredHolder<SoundEvent, SoundEvent> SEAT_ROCKET = SOUNDS.register("seat_rocket",
             () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, "seat_rocket")));
 

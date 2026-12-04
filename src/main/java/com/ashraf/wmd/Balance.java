@@ -386,7 +386,7 @@ public final class Balance {
     public static final float CIWS_DAMAGE = 6.0F;
 
     public static final double CIWS_AIR_RANGE = 600.0, CIWS_ASHM_HIT = 0.55, CIWS_ASHM_HIT_DOME = 0.90;
-    public static final double[] CIWS_AIR_HIT = { 0.30, 0.25, 0.40, 0.50, 0.25, 0.35 }, CIWS_AIR_HIT_DOME = { 0.70, 0.65, 0.80, 0.85, 0.65, 0.75 };
+    public static final double[] CIWS_AIR_HIT = { 0.30, 0.25, 0.40, 0.50, 0.25, 0.35, 0.50 }, CIWS_AIR_HIT_DOME = { 0.70, 0.65, 0.80, 0.85, 0.65, 0.75, 0.85 };
 
     public static final double CIWS_SHIP_RANGE = 600.0, CIWS_SHIP_MAX_HARDNESS = 5.0;
     public static final int CIWS_SHIP_BLOCKS = 5,
@@ -493,6 +493,13 @@ public final class Balance {
 
     public static final int SIGHT_FE = 10, SIGHT_LINK = 16, SIGHT_STEP = 2, SIGHT_SIM_TICKS = 1200, SIGHT_PULSE = 4;
     public static final double SIGHT_LASER = 300.0, SIGHT_CROSS = 6.0, SIGHT_HUD = 6.0, SIGHT_DRAW = 256.0;
+
+    public static final double CCRP_MIN_SPEED = 5.0, CCRP_RANGE = 1500.0, CCRP_CROSS = 6.0, CCRP_LATE = 8.0, CCRP_PASSED = 40.0;
+    public static final int[] CCRP_SPACING = { 6, 12, 24, 48 };
+
+    public static final int ROT_BOMB_NEXT = 4;
+    public static final float DRUM_BOMB_RADIAL = 0.52F, DRUM_BOMB_PX = 36.0F;
+    public static final int CCRP_SPACING_DEFAULT = 1;
 
     public static final int[] DRONE_RUN_TICKS = { 600, 1_200, 3_600, 7_200 }, DRONE_RUN_FE = { 20_000, 40_000, 150_000, 400_000 };
     public static final int DRONE_TRAVEL_TICKS = 30, DRONE_LOAD_TICKS = 40, DRONE_STORE_TICKS = 100, DRONE_HANGAR_TICKS = 200, DRONE_HOME_TICKS = 60;
@@ -1060,12 +1067,18 @@ public final class Balance {
 
     public static final double CIWS_JET_RANGE = 600.0, AIRGUN_SIZE_MIN = 0.4, AIRGUN_SIZE_MAX = 1.5, AIRGUN_SPEED_REF = 30.0, AIRGUN_SPEED_MIN = 0.25,
             AIRGUN_CHEW_PAST = 12.0;
-    public static final int CIWS_JET_ROUNDS = 20, CIWS_JET_BURST_TICKS = 4, CIWS_JET_MAX_BLOCKS = 4;
+
+    public static final int CIWS_JET_ROUNDS = 20, CIWS_JET_BURST_TICKS = 6, CIWS_JET_MAX_BLOCKS = 3, CIWS_JET_LOCK_TICKS = 20, CIWS_JET_LOCK_BREAK = 20,
+            CIWS_WAKE_TICKS = 100;
+
+    public static final int JET_VIEW_DISTANCE = 512;
+
+    public static final int JETFAR_RANGE = 4096, JETFAR_NEAR = 96, JETFAR_TICKS = 4;
 
     public static final double FLAK_JET_REACH = 20.0;
     public static final int FLAK_JET_FRAGS = 12, FLAK_JET_MAX_BLOCKS = 3;
 
-    public static final double FC_REACH = 64.0, FC_GRAVITY = 9.81, FC_LIFT_K = 3.5, FC_CRUISE_AOA = 10.0, FC_CRUISE_SHARE = 0.8, FC_TW_MIN = 0.25, FC_TW_GOOD = 0.5,
+    public static final double FC_REACH = 64.0, FC_GRAVITY = 9.81, FC_LIFT_K = 3.5, FC_CRUISE_AOA = 10.0, FC_MODJET_AOA = 15.0, FC_CRUISE_SHARE = 0.8, FC_TW_MIN = 0.25, FC_TW_GOOD = 0.5,
             FC_FUEL_WARN_S = 120.0;
     public static final int FC_REFRESH_TICKS = 20;
 
@@ -1092,6 +1105,19 @@ public final class Balance {
             GPOD_FE = 40, GPOD_SPIN_UP = 8, GPOD_ROUNDS_PER_BURST = 6, GPOD_BURST_TICKS = 2, GPOD_MAX_BLOCKS = 3,
             GPOD_SOUND_TICKS = 8, GPOD_HATCH_TICKS = 30, GPOD_HOLD_MAX = 10;
     public static final double GPOD_RANGE = 600.0, GPOD_CONE = 1.5, GPOD_BARREL_RATE = 1.6;
+
+    public static final int GUN_20MM = 0, GUN_25MM = 1, GUN_30MM = 2, GUN_GAU8 = 3;
+    public static final float[] GUN_RND_DMG = { 12.0F, 14.0F, 16.0F, 22.0F };
+    public static final int[] GUN_MAX_HITS = { 4, 4, 5, 6 };
+    public static final double[] GUN_CHEW = { 0.25, 0.35, 0.45, 0.60 };
+    public static final float[] GUN_HARD = { 5.0F, 5.0F, 10.0F, 25.0F };
+    public static final float[] GUN_ENT_DMG = { 4.0F, 5.0F, 6.0F, 8.0F };
+    public static final double[] GUN_SPLASH = { 0.0, 1.0, 1.0, 2.0 };
+    public static final float[] GUN_SPLASH_DMG = { 0.0F, 3.0F, 4.0F, 6.0F };
+    public static final double GUN_ENT_HIT = 0.35, GUN_AIR_SPEED_REF = 60.0, GUN_GAU8_RECOIL = 0.25;
+    public static final int GUN_RECOIL_TICKS = 4;
+
+    public static final int[] GUN_SOUND_TICKS = { 8, 36, 36, 44 };
 
     public static final int RPOD_TUBES = 7, AIR_ROCKET_CRAFT = 4, RPOD_RIPPLE_TICKS = 3, RPOD_FE = 200, RPOD_OPEN_TICKS = 8, RPOD_CLOSE_TICKS = 60,
             RPOD_LOAD_TICKS = 6, RPOD_BOOST = 6, RPOD_BURN = 24, RPOD_LIFE = 180, RPOD_MAX_PER_OWNER = 48, RPOD_MAX_PER_DIM = 160, RPOD_HOLD_TICKS = 6;
@@ -1127,7 +1153,7 @@ public final class Balance {
     public static final int ENGINE_HP = 100;
     public static final double ENGINE_SMOKE = 0.6, ENGINE_FIRE = 0.3, ENGINE_SMOKE_THRUST = 0.85, ENGINE_FIRE_THRUST = 0.5, ENGINE_REPAIR_SPEED = 1.0,
             ENGINE_BLAST_DMG = 15.0, ENGINE_BLAST_PAD = 2.0, ENGINE_RAY_DMG = 6.0, ENGINE_RAY_REACH = 1.0, CONTRAIL_Y = 180.0, CONTRAIL_SPEED = 30.0,
-            CONTRAIL_AB_SIZE = 1.3, CONTRAIL_BACK = 7.0, ENGINE_SMOKE_SIZE = 0.25, ENGINE_FIRE_SMOKE_SIZE = 0.4;
+            CONTRAIL_AB_SIZE = 1.3, CONTRAIL_BACK = 7.0, ENGINE_SMOKE_SIZE = 0.9, ENGINE_FIRE_SMOKE_SIZE = 1.3;
 
     public static final double BELLY_MAX = 20.0, BELLY_FADE = 5.0, BELLY_GAP = 1.2;
 
@@ -1147,6 +1173,76 @@ public final class Balance {
     public static final int CHUTE_REQUEST_TICKS = 40, CHUTE_MAX_TICKS = 400, CHUTE_OPEN_TICKS = 12;
 
     public static final double CHUTE_RIP_SPEED = 50.0;
+
+    public static final float MODJET_BRAKE_DEG = 48.0F;
+
+    public static final int MODJET_STUB_CELLS = 2;
+
+    public static final double AWACS_PLAYER_RANGE = 1_200.0;
+
+    public static final double MODJET_RCS_MIN = 0.25, MODJET_RCS_MAX = 2.0;
+    public static final double MODJET_DRAG_SCALAR = 0.04;
+
+    public static final float MODJET_FIN_SHARE = 0.6F;
+
+    public static final float MODJET_B2_FIN_SHARE = 0.8F, MODJET_ELEVON_SHARE = 0.6F, MODJET_DRAG_RUDDER_SHARE = 0.04F;
+    public static final int MODJET_B2_FIN_AFT = 2, MODJET_ELEVON_X = 3, MODJET_ELEVON_AFT = 2, MODJET_DRAG_RUDDER_X = 6, MODJET_DRAG_RUDDER_AFT = 1;
+    public static final float MODJET_ELEVON_MAX = 22.0F, MODJET_DRAG_RUDDER_DEG = 40.0F;
+
+    public static final int MODJET_STUB_NIGHTHAWK = 1, MODJET_STUB_B2 = 4;
+
+    public record JetTune(double shift, double side, double elevator, double incidence, double aileron, double fin, double dragRudder, double thrust, double pull) {
+        public static final JetTune NONE = new JetTune(0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0);
+    }
+
+    public static final java.util.Map<String, JetTune> MODJET_TUNE = java.util.Map.ofEntries(
+            java.util.Map.entry("mod_wing_f22", new JetTune(0.00, 0.00, 1.00, 0.00, 1.00, 1.00, 1.00, 1.00, 1.20)),
+            java.util.Map.entry("mod_wing_f35", new JetTune(-0.76, 0.00, 1.00, 0.00, 0.95, 1.00, 1.00, 1.00, 1.00)),
+            java.util.Map.entry("mod_tail_f35", new JetTune(0.00, 0.00, 1.50, -4.14, 1.00, 1.00, 1.00, 0.37, 0.00)),
+            java.util.Map.entry("mod_wing_fa18", new JetTune(-0.50, 0.06, 1.00, 0.00, 1.30, 1.00, 1.00, 1.00, 1.00)),
+            java.util.Map.entry("mod_tail_fa18", new JetTune(0.00, 0.00, 1.79, -3.19, 1.00, 1.20, 1.00, 0.25, 0.00)),
+            java.util.Map.entry("mod_wing_f14", new JetTune(-1.07, 0.04, 1.00, 0.00, 0.90, 1.00, 1.00, 1.00, 1.40)),
+            java.util.Map.entry("mod_tail_f14", new JetTune(0.00, 0.00, 1.53, -4.75, 1.00, 1.00, 1.00, 0.20, 0.00)),
+            java.util.Map.entry("mod_wing_su34", new JetTune(-0.68, 0.02, 1.00, 0.00, 1.05, 1.00, 1.00, 1.00, 1.00)),
+            java.util.Map.entry("mod_tail_su34", new JetTune(0.00, 0.00, 1.20, -1.88, 1.00, 1.00, 1.00, 0.40, 0.00)),
+            java.util.Map.entry("mod_wing_attacker", new JetTune(0.46, -0.01, 1.00, 0.00, 1.07, 1.00, 1.00, 1.00, 1.20)),
+            java.util.Map.entry("mod_tail_a10", new JetTune(0.00, 0.00, 1.05, -5.55, 1.00, 1.00, 1.00, 0.07, 0.00)),
+            java.util.Map.entry("mod_wing_nighthawk", new JetTune(0.69, 0.00, 1.00, 0.00, 0.84, 1.00, 1.00, 1.00, 1.00)),
+            java.util.Map.entry("mod_tail_nighthawk", new JetTune(0.00, 0.00, 1.22, -0.53, 1.00, 1.00, 1.00, 0.45, 0.00)),
+            java.util.Map.entry("mod_wing_stealth", new JetTune(1.90, 0.01, 1.00, 0.00, 1.06, 1.00, 1.00, 1.00, 1.00)),
+            java.util.Map.entry("mod_tail_v", new JetTune(0.00, 0.00, 0.99, 0.39, 1.00, 1.00, 1.00, 0.76, 0.00)),
+            java.util.Map.entry("mod_b2_wing", new JetTune(0.00, 0.01, 0.30, -21.01, 1.20, 1.00, 0.60, 1.00, 1.40)),
+            java.util.Map.entry("mod_b2_rear", new JetTune(0.00, 0.00, 1.00, 0.00, 1.00, 2.40, 1.00, 0.05, 0.00)),
+            java.util.Map.entry("mod_wing_e3", new JetTune(0.71, 0.12, 1.00, 0.00, 1.05, 1.00, 1.00, 1.00, 1.40)),
+            java.util.Map.entry("mod_tail_t", new JetTune(0.00, 0.00, 1.27, -7.16, 1.00, 1.35, 1.00, 0.09, 0.00)),
+
+            java.util.Map.entry("mod_wing_delta", new JetTune(-0.50, 0.00, 1.00, 0.00, 1.00, 1.00, 1.00, 1.00, 1.00)),
+            java.util.Map.entry("mod_tail_single", new JetTune(0.00, 0.00, 1.00, -2.50, 1.00, 1.00, 1.00, 0.25, 0.00)),
+            java.util.Map.entry("mod_wing_swept", new JetTune(-1.00, 0.00, 1.00, 0.00, 1.00, 1.00, 1.00, 1.00, 1.20)),
+            java.util.Map.entry("mod_tail_twin", new JetTune(0.00, 0.00, 1.20, -0.50, 1.00, 1.00, 1.00, 0.20, 0.00)));
+
+    public record JetDamp(double pitch, double yaw, double roll) {}
+
+    public static final java.util.Map<String, JetDamp> MODJET_DAMP = java.util.Map.ofEntries(
+            java.util.Map.entry("mod_tail_f22", new JetDamp(19.0, 18.9, 5.1)),
+            java.util.Map.entry("mod_tail_f35", new JetDamp(14.6, 15.0, 1.4)),
+            java.util.Map.entry("mod_tail_fa18", new JetDamp(17.8, 19.7, 6.0)),
+            java.util.Map.entry("mod_tail_f14", new JetDamp(25.1, 22.7, 4.0)),
+            java.util.Map.entry("mod_tail_su34", new JetDamp(22.8, 30.0, 7.0)),
+            java.util.Map.entry("mod_tail_a10", new JetDamp(4.2, 8.3, 5.8)),
+            java.util.Map.entry("mod_tail_nighthawk", new JetDamp(25.8, 23.0, 8.5)),
+            java.util.Map.entry("mod_tail_v", new JetDamp(10.4, 11.1, 0.6)),
+            java.util.Map.entry("mod_tail_t", new JetDamp(25.0, 23.3, 23.9)),
+            java.util.Map.entry("mod_b2_rear", new JetDamp(6.1, 10.2, 6.5)));
+    public static final int MODJET_DAMP_ARM = 4;
+    public static final float MODJET_AIL_BOOST = 1.4F, MODJET_ELEV_BOOST = 1.4F;
+    public static final double MODJET_AOA_SOFT = 18.0, MODJET_AOA_HARD = 28.0, MODJET_AOA_MIN_SPEED = 20.0;
+
+    public static final int RBUILD_GAP = 3, RBUILD_SOUND_EVERY = 4;
+
+    public static final double ABRK_MIN_SPEED = 12.0, ABRK_DRAG_K = 0.0025, ABRK_MAX_DECEL = 16.0;
+    public static final int ABRK_OPEN_TICKS = 8, ABRK_HEAT_TICKS = 120, ABRK_LOCK_TICKS = 200, ABRK_FE = 8, ABRK_REQUEST_TICKS = 4;
+    public static final float ABRK_OPEN_DEG = 55.0F;
 
     public static final double[] HELI_LIFT = { 4_000.0, 7_000.0, 10_000.0 };
 
@@ -1213,6 +1309,9 @@ public final class Balance {
 
     public static final double SA_REACH_MIN = 3.0;
     public static final double SA_REACH = 15.0, SA_PARK_MOVE = 0.6, SA_BREAK_DIST = 1.5, SA_BREAK_STEP = 0.4;
+
+    public static final int SA_FOLLOW_TICKS = 10;
+    public static final double SA_FOLLOW_MIN = 0.06;
 
     public static final float SA_SLEW = 1.5F, SA_LUFF = 1.125F, SA_KNUCKLE = 2.25F, SA_TELE = 2.25F, SA_WRIST = 3.0F, SA_LID = 0.0225F;
 
@@ -1281,6 +1380,12 @@ public final class Balance {
     public static final int EJECT_HOLD_TICKS = 20, EJECT_ROCKET_TICKS = 8, EJECT_CHUTE_OPEN_TICKS = 16, EJECT_PROP_TICKS = 600, EJECT_MAX_TICKS = 2400;
     public static final double EJECT_KICK = 1.0, EJECT_ROCKET_ACC = 0.15, EJECT_GRAVITY = 0.06, EJECT_CHUTE_FALL = 0.12, EJECT_CANOPY_KICK = 1.2;
 
+    public static final double AP_ENGAGE_MIN_SPEED = 20.0, AP_ENGAGE_MAX_SINK = 30.0, AP_AB_SHORT = 3.0, AP_AB_SPARE = 5.0, AP_AB_ERR = 10.0;
+    public static final int AP_AB_TICKS = 40;
+
+    public static final int AP_ALT_MAX = 1000;
+
+    public static final int AP_ALT_STEP = 5, AP_ALT_STEP_SHIFT = 25, AP_ALT_STEP_CTRL = 100;
     public static final double AP_BANK_MAX = 30.0, AP_ORBIT_BANK_MAX = 50.0, AP_PITCH_MAX = 15.0, AP_LOOKAHEAD = 4.0, AP_MIN_SPEED_K = 1.35,
             AP_MIN_SPEED_FALLBACK = 35.0, AP_STALL_LETGO = 1.05, AP_WP_REACH = 32.0, AP_WP_REACH_S = 1.2, AP_ORBIT_R_MIN = 48.0, AP_ORBIT_R_MAX = 400.0,
             AP_ORBIT_R_DEF = 120.0, AP_ROUTE_RANGE = 4000.0;
@@ -1312,7 +1417,7 @@ public final class Balance {
     public static final int FDK_FE = 12, FDK_BELL_TICKS = 20;
     public static final float FDK_SEAT_BACK = 5.0F;
 
-    public static final int RF_SEND_FE = 100_000, RF_OUT_FE = 80_000, RF_EFFICIENCY = 80, RF_BUFFER_FE = 1_000_000, RF_RANGE = 1024,
+    public static final int RF_SEND_FE = 100_000, RF_OUT_FE = 80_000, RF_EFFICIENCY = 80, RF_BUFFER_FE = 1_000_000, RF_RANGE = 10_240,
             RF_LINK_HOLD = 20, RF_REG_TICKS = 20, RF_JAM_TICKS = 20;
     public static final float RF_AIM_EASE = 0.12F;
 
@@ -1324,9 +1429,9 @@ public final class Balance {
     public static final double AIR_MIN_AGL = 6.0, AIR_MIN_SPEED = 8.0, AIR_SIZE_REF = 400.0, AIR_SIZE_MIN = 0.6, AIR_SIZE_MAX = 1.5, AIR_DETECT_BASE = 1_500.0,
             AIR_NOSE_LOCK_RANGE = 2_000.0, AIR_NOSE_GIMBAL = 60.0;
 
-    public static final double[] AAM_SPEED = { 7.0, 9.0, 8.0, 6.0, 9.0, 12.0 }, AAM_RANGE = { 800.0, 2_000.0, 2_500.0, 2_500.0, 3_000.0, 4_000.0 },
-            AAM_LAT = { 1.6, 1.0, 0.5, 0.6, 1.0, 0.4 }, AAM_FUZE = { 4.0, 6.0, 0.0, 0.0, 6.0, 8.0 }, AAM_DECAY = { 0.015, 0.01, 0.01, 0.01, 0.0, 0.005 };
-    public static final int[] AAM_BURN = { 70, 170, 240, 350, 440, 260 };
+    public static final double[] AAM_SPEED = { 7.0, 9.0, 8.0, 6.0, 9.0, 12.0, 6.0 }, AAM_RANGE = { 800.0, 2_000.0, 2_500.0, 2_500.0, 3_000.0, 4_000.0, 1_500.0 },
+            AAM_LAT = { 1.6, 1.0, 0.5, 0.6, 1.0, 0.4, 0.9 }, AAM_FUZE = { 4.0, 6.0, 0.0, 0.0, 6.0, 8.0, 0.0 }, AAM_DECAY = { 0.015, 0.01, 0.01, 0.01, 0.0, 0.005, 0.01 };
+    public static final int[] AAM_BURN = { 70, 170, 240, 350, 440, 260, 350 };
 
     public static final int AAM_DL_TICKS = 10, AAM_HEAVY_DROP = 9;
     public static final double AAM_HEAVY_MIN_RANGE = 250.0, AAM_LOFT_K = 0.35, AAM_LOFT_MAX = 400.0, AAM_LOFT_END = 350.0;
@@ -1348,9 +1453,12 @@ public final class Balance {
 
     public static final double GUNNER_FIELD_MARGIN = 1.0;
 
-    public static final int JET_WEAPON_ENTRIES = 8;
+    public static final int JET_WEAPON_ENTRIES = 16;
 
-    public static final double TPOD_CAM_AZ = 40.0, TPOD_CAM_EL_MIN = 0.0, TPOD_CAM_EL_MAX = 85.0, TPOD_CAM_EL_DEF = 25.0;
+    public static final double TPOD_CAM_EL_DEF = 25.0;
+
+    public static final double POD_VIEW_CLIP = 384.0, POD_ORBIT_BANK = 28.0, POD_ORBIT_MIN_ABOVE = 40.0;
+    public static final int POD_REHOLD_TICKS = 20;
 
     public static final double TPOD_THERMAL_RANGE = 256.0;
     public static final int TPOD_THERMAL_MAX = 48;
@@ -1440,8 +1548,8 @@ public final class Balance {
             FLARE_FX_CORE = 0.35, FLARE_FX_HALO = 3.0, FLARE_FX_NEAR = 60.0, FLARE_FX_RANGE = 1_024.0, FLARE_FX_TRAIL_W0 = 0.10, FLARE_FX_TRAIL_GROW = 0.006,
             FLARE_FX_TRAIL_ALPHA = 0.8;
 
-    public static final double[] AAM_FRAG_RADIUS = { 6.0, 8.0, 5.0, 5.0, 8.0, 10.0 }, AAM_FRAG_POWER = { 3.0, 4.0, 4.5, 4.5, 4.0, 5.0 },
-            AAM_FRAG_DAMAGE = { 18.0, 22.0, 24.0, 24.0, 22.0, 26.0 };
+    public static final double[] AAM_FRAG_RADIUS = { 6.0, 8.0, 5.0, 5.0, 8.0, 10.0, 5.0 }, AAM_FRAG_POWER = { 3.0, 4.0, 4.5, 4.5, 4.0, 5.0, 4.5 },
+            AAM_FRAG_DAMAGE = { 18.0, 22.0, 24.0, 24.0, 22.0, 26.0, 24.0 };
 
     public static final int AAM_ROD_RAYS = 32, AAM_ROD_BLOCKS = 3, AAM_ROD_FX_LIFE = 24;
     public static final double AAM_ROD_RADIUS = 12.0, AAM_ROD_BURST_VIS = 1.4;
@@ -1780,4 +1888,56 @@ public final class Balance {
     public static final float[] HOLOT_EXAG = { 1.5F, 2.0F, 4.0F, 8.0F };
     public static final double HOLOT_PAN = 0.25, HOLOT_WAKE_R = 12.0;
     public static final float HOLOT_RELIEF = 9.0F, HOLOT_ALT_PX = 8.0F, HOLOT_PICK_PX = 2.5F, HOLOT_PYL_UP = 11.0F;
+
+    public static final int MODJET_DEBRIS_TICKS = 600, MODJET_CASCADE_STEP = 5;
+
+    public static final int MODJET_BURN_TICKS = 600, MODJET_TRAIL_STEPS = 4;
+    public static final double MODJET_CRATER_MIN = 2.0, MODJET_CRATER_MAX = 4.5;
+    public static final double MODJET_SHEAR_KICK = 4.2, MODJET_SHEAR_TUMBLE = 2.6, MODJET_FX_RANGE = 800.0;
+
+    public static final float AFD_DAMAGED = 0.60F, AFD_CRITICAL = 0.25F, AFD_PERF_DAMAGED = 0.8F, AFD_PERF_CRITICAL = 0.5F, AFD_INNER_LIFT = 0.65F;
+
+    public static final double AFD_CANARD_PITCH = 0.3;
+
+    public static final double AFD_VTAIL_PITCH = 0.6;
+
+    public static final float AFD_FIRE_FUEL = 0.8F, AFD_FIRE_OTHER = 0.35F, AFD_BURN_PER_S = 6.0F, AFD_TANK_BLOW = 0.06F, AFD_SEALED = 0.25F;
+    public static final int AFD_SPREAD_TICKS = 120;
+
+    public static final float AFD_SHIELD = 150.0F, AFD_ARMOUR = 0.6F;
+    public static final int AFD_SHIELD_WAIT = 80, AFD_SHIELD_FILL = 160, AFD_SUPPRESS_CHARGES = 3, AFD_SUPPRESS_TICKS = 40, AFD_DECOYS = 2, AFD_POWER = 100;
+
+    public static final double JETUP_THRUST_HIGH = 1.20, JETUP_FUEL_HIGH = 1.15, JETUP_AB_KIT = 1.55, JETUP_AB_MORE = 1.10, JETUP_FUEL_EXTRA = 0.70, JETUP_FUEL_WINGLET = 0.92,
+            JETUP_MASS_EXTRA = 0.97, JETUP_FINS_PITCH = 1.20, JETUP_STRAKE_LIFT = 1.05, JETUP_WINGLET_LIFT = 1.03,
+            JETUP_HEAT_MASK = 0.55, JETUP_RADAR_LONG = 1.5, JETUP_IRST_RANGE = 1_500.0, JETUP_IRST_CONE = 45.0,
+            JETUP_REVERSE_DECEL = 14.0, JETUP_RECON_RADIUS = 48.0, JETUP_SAT_RANGE = 4.0;
+    public static final int JETUP_RECON_TICKS = 200;
+
+    public static final double JETUP_YF12_RADAR = 1.5;
+
+    public static final int PHOTO_MIN_ALT = 500, PHOTO_STRIP = 112, PHOTO_LEAD = 96, PHOTO_TICKS = 20, PHOTO_CELL = 32, PHOTO_MARK_TICKS = 72_000,
+            PHOTO_MAX_MARKS = 600, PHOTO_DEDUP = 5, PHOTO_ASK_GAP = 30, PHOTO_LIST_MAX = 200;
+    public static final int[] PHOTO_SIZES = { 128, 256, 512 };
+    public static final double PHOTO_SWATH = 64.0, PHOTO_SPOT_R = 16.0;
+
+    public static final double AFD_BLAST_REACH = 3.0, AFD_PART_HURT = 0.55;
+    public static final float AFD_BLAST_PER_POWER = 9.0F;
+
+    public static final double AFD_CRASH_PER_SPEED = 6.0;
+    public static final float AFD_PILOT_HURT = 4.0F;
+
+    public static final int AFD_BOOST_TICKS = 100;
+    public static final double AFD_BOOST_THRUST = 1.8, AFD_BOOST_MIN_SPEED = 2.0, AFD_BOOST_MAX_SPEED = 22.0;
+
+    public static final double AFD_DECOY_DIST = 14.0;
+
+    public static final float AFD_SHOWN = 0.9F;
+
+    public static final double JET_SMOKE_LAG = 3.0, AAM_TRAIL_SCALE = 0.45;
+    public static final int AFD_WRECK_ARM = 60, AFD_WRECK_MAX = 600;
+    public static final double AFD_WRECK_STILL = 1.0;
+    public static final float AFD_WRECK_HURT = 30.0F;
+    public static final float MODJET_PULL_FROM = 0.3F;
+
+    public static final int MODJET_ROUND_DAMAGE = 8;
 }

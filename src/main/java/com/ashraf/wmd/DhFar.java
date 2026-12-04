@@ -132,6 +132,7 @@ final class DhFar {
         tickPallets(level, cam);
         tickMirrors();
         DhShells.tick(register, cam, Math.min(near, 512.0), now);
+        DhMachines.tick(register, level, cam, near);
         GROUPS.entrySet().removeIf(e -> {
             if (ClientFlights.FLIGHTS.containsKey(e.getKey())) return false;
             register.remove(e.getValue().getId());
@@ -158,6 +159,7 @@ final class DhFar {
         SHOT_GROUPS.clear();
         BURST_GROUPS.clear(); AAM_GROUPS.clear();
         DhShells.reset(register);
+        DhMachines.reset(register);
         GROUPS.clear();
         CLOUDS.clear();
         register = null;

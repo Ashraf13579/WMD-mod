@@ -65,11 +65,16 @@ final class CopycatSkin {
         if (mesh == null || skin == null || pose == null || normal == null) return;
         SkinInfo info = skinInfo(skin);
         var colors = info.anyTinted && level != null ? Minecraft.getInstance().getBlockColors() : null;
+        int paint = level != null && pos != null && level.getBlockEntity(pos) instanceof PaintState.Host ph
+                ? PaintState.boneTint(ph.paint(), bone) : 0;
+        int pr = paint != 0 ? (paint >> 16) & 255 : 255;
+        int pg = paint != 0 ? (paint >> 8) & 255 : 255;
+        int pb = paint != 0 ? paint & 255 : 255;
         for (int o = 0; o < 6; o++) {
             int col = colors != null && info.tintIdx[o] >= 0 ? colors.getColor(skin, level, pos, info.tintIdx[o]) : 0xFFFFFF;
-            FACE_R[o] = (col >> 16) & 255;
-            FACE_G[o] = (col >> 8) & 255;
-            FACE_B[o] = col & 255;
+            FACE_R[o] = (((col >> 16) & 255) * pr) / 255;
+            FACE_G[o] = (((col >> 8) & 255) * pg) / 255;
+            FACE_B[o] = ((col & 255) * pb) / 255;
         }
         VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
         Vector3f n = TMP_N;

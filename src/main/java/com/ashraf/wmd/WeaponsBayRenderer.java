@@ -18,18 +18,23 @@ public class WeaponsBayRenderer extends StagedUnitRenderer<WeaponsBayBlockEntity
     private static final Set<String> ATTACH = Set.of("housing", "housing_dl", "housing_dr", "store");
     private BlockState skin;
 
+    private static final Set<String> TRAPEZE = Set.of("trap_f", "trap_r", "store");
+    private boolean covered;
+
     public WeaponsBayRenderer() { super("weapons_bay", 1, 4); }
 
     @Override protected Set<String> attachBones() { return ATTACH; }
-    @Override protected boolean drawsItself(String bone) { return skin != null && SKINNED.contains(bone); }
+    @Override protected boolean drawsItself(String bone) { return (covered && !TRAPEZE.contains(bone)) || (skin != null && SKINNED.contains(bone)); }
 
     @Override
     public void render(WeaponsBayBlockEntity be, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
-        skin = be.copycat().shown();
+        covered = JetFrames.covers(be);
+        skin = covered ? null : be.copycat().shown();
         try {
             super.render(be, partialTick, poseStack, buffers, light, overlay);
         } finally {
             skin = null;
+            covered = false;
         }
     }
 

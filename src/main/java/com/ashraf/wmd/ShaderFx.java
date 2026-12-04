@@ -9,6 +9,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -16,16 +17,11 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -40,17 +36,19 @@ final class ShaderFx {
     private ShaderFx() {}
 
     static final ResourceLocation PUFF = tex("puff"), GLOW = tex("glow"), FADE = tex("fade"), FADE_ADD = tex("fade_add");
+
+    static final ResourceLocation GLOW_SOLID = tex("glow_solid"), FADE_ADD_SOLID = tex("fade_add_solid"), GLOW_WHITE = tex("glow_white");
     static final double REACH = 0.8;
     static final float SMOKE_ALPHA = 1.0F;
     private static final int ROUND = 0, PLAIN = 1, N = 37;
-    private static final int LIGHT = LightTexture.pack(0, 15);
+    private static final int LIGHT = LightTexture.pack(0, 15), LIGHT_FULL = LightTexture.pack(15, 15);
 
     static boolean on;
+    static boolean alphaGlow;
     static double LIM;
     private static final ByteBufferBuilder SMOKE_BUF = new ByteBufferBuilder(1 << 18);
     private static final Map<BufferBuilder, Pending> PENDING = new IdentityHashMap<>();
     private static final java.util.ArrayDeque<float[]> QUAD_POOL = new java.util.ArrayDeque<>(1024);
-    private static final PoseStack IDENTITY_POSE = new PoseStack();
     private static final Matrix4f TMP_PROJ = new Matrix4f();
 
     private static final class Pending {
@@ -77,6 +75,7 @@ final class ShaderFx {
         PENDING.clear();
         Minecraft mc = Minecraft.getInstance();
         on = mc.level != null && enabled() && VeilBridge.shaderPackOn();
+        alphaGlow = on && VeilBridge.packNameHas("photon");
         LIM = mc.options.getEffectiveRenderDistance() * 16.0 * REACH;
     }
 
@@ -128,27 +127,14 @@ final class ShaderFx {
     static void flush(RenderLevelStageEvent event, BufferBuilder bb, boolean additive) {
         Pending p = PENDING.remove(bb);
         if (p == null || p.quads.isEmpty()) return;
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         Matrix4fStack mv = RenderSystem.getModelViewStack();
         mv.pushMatrix();
         mv.set(event.getModelViewMatrix());
         RenderSystem.applyModelViewMatrix();
         RenderSystem.backupProjectionMatrix();
         RenderSystem.setProjectionMatrix(TMP_PROJ.set(event.getProjectionMatrix()), VertexSorting.DISTANCE_TO_ORIGIN);
-        PoseStack.Pose pose = IDENTITY_POSE.last();
         if (!additive) smoke(p);
-        else for (int shape = ROUND; shape <= PLAIN; shape++) {
-            RenderType rt = RenderType.eyes(shape == ROUND ? GLOW : FADE_ADD);
-            float am = 1.0F;
-            VertexConsumer vc = null;
-            for (float[] q : p.quads) {
-                if ((int) q[0] != shape) continue;
-                if (vc == null) vc = buffers.getBuffer(rt);
-                for (int j = 0; j < 4; j++) vertex(vc, pose, q, 1 + j * 9, additive, am);
-                if (additive) for (int j = 3; j >= 0; j--) vertex(vc, pose, q, 1 + j * 9, true, am);
-            }
-            if (vc != null) buffers.endBatch(rt);
-        }
+        else glow(p);
         recycle(p);
         RenderSystem.restoreProjectionMatrix();
         mv.popMatrix();
@@ -185,11 +171,72 @@ final class ShaderFx {
         }
     }
 
-    private static void vertex(VertexConsumer vc, PoseStack.Pose pose, float[] q, int o, boolean additive, float am) {
-        float a = Math.min(1.0F, q[o + 8] * am), r = q[o + 5], g = q[o + 6], b = q[o + 7];
-        if (additive) { r *= a; g *= a; b *= a; }
-        vc.addVertex(pose, q[o], q[o + 1], q[o + 2]).setColor(r, g, b, a).setUv(q[o + 3], q[o + 4]).setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(LIGHT).setNormal(pose, 0.0F, 1.0F, 0.0F);
+    private static void glow(Pending p) {
+        if (alphaGlow) { glowAlpha(p); return; }
+        Minecraft mc = Minecraft.getInstance();
+        for (int shape = ROUND; shape <= PLAIN; shape++) {
+            BufferBuilder b = new BufferBuilder(SMOKE_BUF, VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+            for (float[] q : p.quads) {
+                if ((int) q[0] != shape) continue;
+                for (int j = 0; j < 4; j++) {
+                    int o = 1 + j * 9;
+                    float a = Math.min(1.0F, q[o + 8]);
+                    b.addVertex(q[o], q[o + 1], q[o + 2]).setUv(q[o + 3], q[o + 4]).setColor(q[o + 5] * a, q[o + 6] * a, q[o + 7] * a, 1.0F).setLight(LIGHT_FULL);
+                }
+            }
+            MeshData md = b.build();
+            if (md == null) continue;
+            mc.gameRenderer.lightTexture().turnOnLightLayer();
+            RenderSystem.setShader(GameRenderer::getParticleShader);
+            RenderSystem.setShaderTexture(0, shape == ROUND ? GLOW_SOLID : FADE_ADD_SOLID);
+            RenderSystem.enableBlend();
+            RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
+            RenderSystem.depthMask(false);
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableCull();
+            BufferUploader.drawWithShader(md);
+            RenderSystem.enableCull();
+            RenderSystem.depthMask(true);
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+            mc.gameRenderer.lightTexture().turnOffLightLayer();
+        }
+    }
+
+    private static final float MIN_A = 0.1F;
+
+    private static void glowAlpha(Pending p) {
+        Minecraft mc = Minecraft.getInstance();
+        for (int shape = ROUND; shape <= PLAIN; shape++) {
+            BufferBuilder b = new BufferBuilder(SMOKE_BUF, VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+            for (float[] q : p.quads) {
+                if ((int) q[0] != shape) continue;
+                float hi = 0.0F;
+                for (int j = 0; j < 4; j++) hi = Math.max(hi, shape == PLAIN ? q[1 + j * 9 + 3] : Math.min(1.0F, q[1 + j * 9 + 8]));
+                boolean faint = shape == PLAIN && hi < MIN_A;
+                for (int j = 0; j < 4; j++) {
+                    int o = 1 + j * 9;
+                    float r = q[o + 5] + (1.0F - q[o + 5]) * 0.3F, g = q[o + 6] + (1.0F - q[o + 6]) * 0.3F, bl = q[o + 7] + (1.0F - q[o + 7]) * 0.3F;
+                    b.addVertex(q[o], q[o + 1], q[o + 2]).setUv(faint ? MIN_A : q[o + 3], q[o + 4])
+                            .setColor(r, g, bl, shape == PLAIN ? 1.0F : Math.min(1.0F, q[o + 8])).setLight(LIGHT_FULL);
+                }
+            }
+            MeshData md = b.build();
+            if (md == null) continue;
+            mc.gameRenderer.lightTexture().turnOnLightLayer();
+            RenderSystem.setShader(GameRenderer::getParticleShader);
+            RenderSystem.setShaderTexture(0, shape == ROUND ? GLOW_WHITE : FADE);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.depthMask(false);
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableCull();
+            BufferUploader.drawWithShader(md);
+            RenderSystem.enableCull();
+            RenderSystem.depthMask(true);
+            RenderSystem.disableBlend();
+            mc.gameRenderer.lightTexture().turnOffLightLayer();
+        }
     }
 
     static int pending(BufferBuilder bb) { Pending p = PENDING.get(bb); return p == null ? 0 : p.quads.size(); }

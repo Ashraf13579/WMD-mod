@@ -195,6 +195,20 @@ final class SableShips {
         return st.getBlock() instanceof dev.ryanhcode.sable.api.block.BlockSubLevelLiftProvider;
     }
 
+    static double[] liftPlates(ServerLevel level, UUID id) {
+        double[] n = { 0.0, 0.0 };
+        for (LevelChunk ch : plotChunks(level, id).values())
+            for (LevelChunkSection sec : ch.getSections()) {
+                if (sec == null || sec.hasOnlyAir() || !sec.maybeHas(SableShips::liftProvider)) continue;
+                sec.getStates().count((state, k) -> {
+                    if (!liftProvider(state)) return;
+                    if (state.getBlock() instanceof ModWingBlock m) n[1] += k * m.plates();
+                    else n[0] += k;
+                });
+            }
+        return n;
+    }
+
     static int countBlocks(ServerLevel level, UUID id, java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> match) {
         int[] n = { 0 };
         for (LevelChunk ch : plotChunks(level, id).values())

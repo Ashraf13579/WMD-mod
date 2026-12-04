@@ -46,7 +46,9 @@ final class Loadouts {
         if (owner != null) {
             Vec3 me = SableBridge.worldPos(sl, d.getBlockPos());
             AABB box = new AABB(me, me).inflate(Balance.AD_RANGE + Balance.LOADER_TRACK_MAX, Balance.AD_RANGE_Y, Balance.AD_RANGE + Balance.LOADER_TRACK_MAX);
-            for (SableBridge.ShipInfo s : SableBridge.shipsIntersecting(sl, box)) {
+            List<SableBridge.ShipInfo> ships = new ArrayList<>(SableBridge.shipsIntersecting(sl, box));
+            ships.sort(java.util.Comparator.comparingDouble(s -> s.worldBounds().getCenter().distanceToSqr(me)));
+            for (SableBridge.ShipInfo s : ships) {
                 if (!reachable(sl, d, s, loaders)) continue;
                 List<StockTargets.Target> ts = StockTargets.of(sl, s.id(), owner);
                 if (ts.isEmpty()) continue;

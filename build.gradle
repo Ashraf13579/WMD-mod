@@ -116,8 +116,8 @@ dependencies {
 
     implementation "software.bernie.geckolib:geckolib-neoforge-1.21.1:4.8.1"
 
-    compileOnly "maven.modrinth:distanthorizons:3.3.3-1.21.1"
-    localRuntime "maven.modrinth:distanthorizons:3.3.3-1.21.1"
+    compileOnly "maven.modrinth:distanthorizons:3.4.0-1.21.1"
+    localRuntime "maven.modrinth:distanthorizons:3.4.0-1.21.1"
 
     compileOnly "maven.modrinth:jade:15.10.6+neoforge"
     localRuntime "maven.modrinth:jade:15.10.6+neoforge"

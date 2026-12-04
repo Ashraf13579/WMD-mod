@@ -19,6 +19,8 @@ public class FuelTankBlock extends P6DriveBlock {
         this.drop = drop;
     }
 
+    boolean drop() { return drop; }
+
     @Override protected MapCodec<? extends BaseEntityBlock> codec() { return CODEC; }
     @Override protected BlockEntityType<? extends AirEngineBlockEntity> beType() { return drop ? AirBlocks.DROP_TANK_BE.get() : AirBlocks.FUEL_TANK_BE.get(); }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new FuelTankBlockEntity(pos, state); }

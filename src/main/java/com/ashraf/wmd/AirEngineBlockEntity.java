@@ -164,9 +164,11 @@ public abstract class AirEngineBlockEntity extends ProcessUnitBlockEntity implem
         if (ship == null || (Math.abs(along) < 1.0E-4 && Math.abs(sideX) < 1.0E-4 && Math.abs(sideY) < 1.0E-4)) { force = null; return; }
         Vec3 f = unit(front()).scale(along).add(unit(localEast()).scale(sideX)).add(unit(localUp()).scale(sideY));
         double[] t = thrustLocal();
-        Vec3 p = plotPoint(t[0], t[1], t[2]);
+        Vec3 p = pushPoint(plotPoint(t[0], t[1], t[2]));
         force = new double[] { p.x, p.y, p.z, f.x, f.y, f.z };
     }
+
+    protected Vec3 pushPoint(Vec3 nozzle) { return nozzle; }
 
     @Override public double[] engineForce() { return EmpBlackout.out(level, ship) ? null : force; }
 
@@ -273,7 +275,7 @@ public abstract class AirEngineBlockEntity extends ProcessUnitBlockEntity implem
         for (AirEngineBlockEntity e : live(sl)) {
             double reach = radius + Balance.ENGINE_BLAST_PAD + e.hitSize();
             double d = e.hitPoint().distanceTo(pos);
-            if (d < reach && !CraftShield.blastStopped(sl, e.ship, pos, radius)) e.damage(sl, Balance.ENGINE_BLAST_DMG * power * (1.0 - d / reach));
+            if (d < reach && !JetDamage.framed(sl, e.ship) && !CraftShield.blastStopped(sl, e.ship, pos, radius)) e.damage(sl, Balance.ENGINE_BLAST_DMG * power * (1.0 - d / reach));
         }
     }
 
@@ -285,7 +287,7 @@ public abstract class AirEngineBlockEntity extends ProcessUnitBlockEntity implem
         for (AirEngineBlockEntity e : live(sl)) {
             Vec3 c = e.hitPoint();
             double k = Mth.clamp(c.subtract(from).dot(d) / len2, 0.0, 1.0);
-            if (c.distanceTo(from.add(d.scale(k))) <= Balance.ENGINE_RAY_REACH + e.hitSize()) e.damage(sl, Balance.ENGINE_RAY_DMG * blocks);
+            if (!JetDamage.framed(sl, e.ship) && c.distanceTo(from.add(d.scale(k))) <= Balance.ENGINE_RAY_REACH + e.hitSize()) e.damage(sl, Balance.ENGINE_RAY_DMG * blocks);
         }
     }
 
@@ -297,7 +299,7 @@ public abstract class AirEngineBlockEntity extends ProcessUnitBlockEntity implem
 
     private static void wisp(Level lv, double x, double y, double z, float size) {
         WmdSmokeParticle.nextSize = size;
-        try { lv.addParticle(WmdParticles.TRAIL_SMOKE.get(), x, y, z, 0.0, 0.02, 0.0); }
+        try { lv.addParticle(WmdParticles.JET_SMOKE.get(), x, y, z, 0.0, 0.01, 0.0); }
         finally { WmdSmokeParticle.nextSize = 1.0F; }
     }
 
@@ -328,12 +330,18 @@ public abstract class AirEngineBlockEntity extends ProcessUnitBlockEntity implem
         int stage = damageStage();
         var r = lv.random;
 
-        if (stage == 1 && lv.getGameTime() % 3 == 0) leakFx(lv, w[0], w[1], w[2]);
+        double[] sm = w;
+        if (last != null) {
+            Vec3 move = here.subtract(last);
+            double md = move.length();
+            if (md > 0.15 && md < 20.0) { Vec3 b = here.subtract(move.scale(Balance.JET_SMOKE_LAG / md)); sm = new double[] { b.x, b.y, b.z }; }
+        }
+        if (stage == 1 && lv.getGameTime() % 3 == 0) leakFx(lv, sm[0], sm[1], sm[2]);
         if (stage == 2) {
             lv.addParticle(WmdParticles.ROCKET_FLAME.get(), w[0] + (r.nextDouble() - 0.5) * 0.6, w[1] + 0.2 + r.nextDouble() * 0.3, w[2] + (r.nextDouble() - 0.5) * 0.6, 0.0, 0.03, 0.0);
-            if (lv.getGameTime() % 2 == 0) wisp(lv, w[0], w[1] + 0.4, w[2], (float) Balance.ENGINE_FIRE_SMOKE_SIZE);
+            if (lv.getGameTime() % 2 == 0) wisp(lv, sm[0], sm[1] + 0.4, sm[2], (float) Balance.ENGINE_FIRE_SMOKE_SIZE);
         }
-        if (stage == 3 && lv.getGameTime() % 5 == 0) wisp(lv, w[0], w[1] + 0.3, w[2], (float) Balance.ENGINE_SMOKE_SIZE);
+        if (stage == 3 && lv.getGameTime() % 5 == 0) wisp(lv, sm[0], sm[1] + 0.3, sm[2], (float) Balance.ENGINE_SMOKE_SIZE);
         if (hotExhaust() && stage < 3 && runningClient() && lv.getGameTime() % 2 == 0) { double[] e = exhaustLocal(); AirFx.haze(lv, worldPoint(e[0], e[1], e[2])); }
 
         if (!contrails() || stage == 3 || last == null || w[1] < Balance.CONTRAIL_Y || !runningClient() || lv.getGameTime() % Balance.CONTRAIL_EVERY != 0) return;

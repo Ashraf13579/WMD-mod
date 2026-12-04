@@ -35,6 +35,10 @@ final class FiringGroups {
     static boolean configured(CompoundTag lo, int g) { return LoadoutPlan.groupStations(lo, g).length > 0; }
 
     static String fire(ServerLevel sl, JetCockpitBlockEntity c, UUID ship, CompoundTag lo, int g, UUID lockId, AirMissiles.LockSource lock) {
+        return fire(sl, c, ship, lo, g, lockId, lock, Balance.FG_RIPPLE_GAP);
+    }
+
+    static String fire(ServerLevel sl, JetCockpitBlockEntity c, UUID ship, CompoundTag lo, int g, UUID lockId, AirMissiles.LockSource lock, int gap) {
         if (!AirGate.on() || ship == null || !configured(lo, g)) return null;
         int mode = LoadoutPlan.groupMode(lo, g);
         if (mode == LoadoutPlan.G_HOLD) {
@@ -58,7 +62,12 @@ final class FiringGroups {
             Deque<Shot> q = RIPPLE.computeIfAbsent(c.getBlockPos().asLong(), k -> new ArrayDeque<>());
             if (!q.isEmpty()) return "message.wmd.cockpit.group_busy";
             long now = sl.getGameTime();
-            for (int i = 0; i < loaded.size(); i++) q.add(new Shot(loaded.get(i).stationPos().asLong(), now + (long) i * Balance.FG_RIPPLE_GAP));
+            List<AirStations.Station> shots = new ArrayList<>();
+            for (int round = 0; round < 4; round++) for (AirStations.Station s : loaded) if (round < (s instanceof RotaryBayBlockEntity rb ? rb.bombRun() : 1)) shots.add(s);
+            long lead = 0;
+            int span = Balance.WBAY_DOOR_TICKS + shots.size() * Math.max(gap, Balance.ROT_BOMB_NEXT);
+            for (AirStations.Station s : loaded) if (s instanceof RotaryBayBlockEntity rb && AirStores.isBomb(rb.loaded())) { rb.openForStick(sl, span); lead = Balance.WBAY_DOOR_TICKS; }
+            for (int i = 0; i < shots.size(); i++) q.add(new Shot(shots.get(i).stationPos().asLong(), now + lead + (long) i * gap));
             tick(sl, c, ship, lockId, lock);
             return "message.wmd.cockpit.group_ripple";
         }
@@ -85,10 +94,19 @@ final class FiringGroups {
         long now = sl.getGameTime();
         List<AirStations.Station> all = AirStations.of(sl, ship);
         while (!q.isEmpty() && q.peek().at() <= now) {
-            Shot s = q.poll();
+            Shot s = q.peek();
+            if (now - s.at() < 100 && all.stream().anyMatch(st -> st.stationPos().asLong() == s.station() && st instanceof RotaryBayBlockEntity rb && rb.cycling())) return;
+            q.poll();
             for (AirStations.Station st : all) if (st.stationPos().asLong() == s.station() && st.loaded() >= 0) { st.fire(sl, lockId, lock); break; }
         }
         if (q.isEmpty()) RIPPLE.remove(c.getBlockPos().asLong());
+    }
+
+    static int loadedCount(ServerLevel sl, UUID ship, CompoundTag lo, int g) {
+        if (ship == null) return 0;
+        int n = 0;
+        for (AirStations.Station s : stations(sl, ship, lo, g)) if (s.loaded() >= 0) n += s instanceof RotaryBayBlockEntity rb ? rb.bombRun() : 1;
+        return n;
     }
 
     static AirStations.Station firstLoaded(ServerLevel sl, UUID ship, CompoundTag lo, int g) {
@@ -125,6 +143,7 @@ final class FiringGroups {
             gs.add(e);
         }
         t.put("groups", gs);
+        t.put("ccrp", Ccrp.settings(lo).copy());
         t.putInt("gun", GunPodBlockEntity.roundsAboard(sl, ship));
         int rk = 0, rkPods = 0;
         for (AirStations.Station s : AirStations.of(sl, ship)) if (s instanceof RocketPodBlockEntity rp) { rk += rp.rockets(); rkPods++; }

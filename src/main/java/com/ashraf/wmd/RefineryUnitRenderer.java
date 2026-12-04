@@ -25,6 +25,7 @@ public class RefineryUnitRenderer<T extends ProcessUnitBlockEntity> extends GeoB
     static class UnitModel<T extends ProcessUnitBlockEntity> extends GeoModel<T> {
         private final String name;
         private final int up;
+        ExtraPose<T> extra;
         UnitModel(String name, int up) { this.name = name; this.up = up; }
         @Override public ResourceLocation getModelResource(T be) { return rl("geo/block/" + name + ".geo.json"); }
         @Override public ResourceLocation getTextureResource(T be) { return rl("textures/block/" + name + ".png"); }
@@ -354,6 +355,7 @@ public class RefineryUnitRenderer<T extends ProcessUnitBlockEntity> extends GeoB
             if (be instanceof FenceEnergizerBlockEntity fe && be.getLevel() != null) getBone("pulse").ifPresent(b -> b.setHidden(!fe.pulseLit(be.getLevel())));
 
             if (be instanceof CcAnimated ca) ca.ccAnimate(ClientCcBones.of(this), tt, state.getPartialTick());
+            if (extra != null) extra.pose(be, state.getPartialTick(), ClientCcBones.of(this));
             BoneOverrides.apply(this, getModelResource(be));
         }
 
@@ -382,6 +384,16 @@ public class RefineryUnitRenderer<T extends ProcessUnitBlockEntity> extends GeoB
 
     private final int up;
     private final String name;
+
+    interface ExtraPose<E> { void pose(E be, float partialTick, CcBones bones); }
+    @SuppressWarnings("unchecked")
+    protected final void extraPose(ExtraPose<T> p) { ((UnitModel<T>) getGeoModel()).extra = p; }
+
+    protected int boneTint(T be, String bone) { return be.paint().anyShown() ? PaintState.boneTint(be.paint(), bone) : 0; }
+
+    protected boolean drawsDecals() { return true; }
+
+    protected void afterMesh(T be, Map<String, Matrix4f> poses, MultiBufferSource buffers, int light, int overlay) {}
 
     private final Map<String, Matrix4f> meshPoses = new HashMap<>();
     private final Map<String, Matrix3f> meshNormals = new HashMap<>();
@@ -439,13 +451,19 @@ public class RefineryUnitRenderer<T extends ProcessUnitBlockEntity> extends GeoB
         attachNormals.clear();
         super.render(be, partialTick, poseStack, bufferSource, packedLight, packedOverlay);
         PoseStack.Pose sp = scratchPose.last();
+        final int fit = ModFit.of(be, mesh);
         for (Map.Entry<String, Matrix4f> e : meshPoses.entrySet()) {
-            if (drawsItself(e.getKey())) continue;
+            if (drawsItself(e.getKey()) || ModFit.hides(fit, e.getKey())) continue;
             sp.pose().set(e.getValue());
             sp.normal().set(meshNormals.get(e.getKey()));
-            mesh.draw(e.getKey(), sp, bufferSource, packedLight, packedOverlay);
+            int tint = boneTint(be, e.getKey());
+            if (tint != 0) mesh.drawColored(e.getKey(), sp, bufferSource, packedLight, packedOverlay, (tint >> 16) & 255, (tint >> 8) & 255, tint & 255);
+            else mesh.draw(e.getKey(), sp, bufferSource, packedLight, packedOverlay);
         }
+        afterMesh(be, meshPoses, bufferSource, packedLight, packedOverlay);
+        if (fit > 0) attachPoses.keySet().removeIf(b -> ModFit.hides(fit, b));
         if (!attachPoses.isEmpty()) drawAttached(be, attachPoses, attachNormals, bufferSource, packedLight, packedOverlay);
+        if (drawsDecals() && be.paint().hasDecals()) ClientStickers.drawBlockDecals(be.paint(), poseStack, bufferSource, packedLight, packedOverlay);
         meshPoses.clear();
         meshNormals.clear();
         attachPoses.clear();

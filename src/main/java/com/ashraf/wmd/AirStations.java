@@ -107,6 +107,8 @@ public final class AirStations {
     static Vec3 gpsPoint(ServerLevel level, UUID owner, UUID ship, Vec3 from, Vec3 dir, String[] label) {
         Vec3 p = TargetingPodBlockEntity.spotAboard(level, ship);
         if (p != null) { label[0] = "pod"; return p; }
+        p = Ccrp.typedAboard(level, ship);
+        if (p != null) { label[0] = "typed"; return p; }
         int id = agmSpot(level, owner, from, dir);
         LaserSpots.Spot s = id < 0 ? null : LaserSpots.get(level, id);
         if (s != null) { label[0] = "spot"; return s.pos(); }

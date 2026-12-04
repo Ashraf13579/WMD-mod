@@ -96,8 +96,14 @@ public class NuclearReactorBlock extends BaseEntityBlock {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (state.getValue(FORMED)) { interactFormed(level, pos, player); return InteractionResult.CONSUME; }
+        if (player.getMainHandItem().getItem() instanceof net.minecraft.world.item.BlockItem) return InteractionResult.PASS;
         ReactorStructure.Check c = ReactorStructure.check(level, pos, state.getValue(FACING), Machines.mount(state));
         if (c.complete()) form(level, pos, player);
+        else if (level.getBlockEntity(pos) instanceof NuclearReactorBlockEntity be && level instanceof net.minecraft.server.level.ServerLevel sl) {
+            if (!Access.mayUse(be, player)) { Access.deny(be, player); return InteractionResult.CONSUME; }
+            if (player.isShiftKeyDown()) player.displayClientMessage(be.buildStatus(sl), false);
+            else be.startBuild(player);
+        }
         else player.displayClientMessage(Component.translatable("message.wmd.reactor_form.missing", c.wrong(), c.first().getX(), c.first().getY(), c.first().getZ(), c.expected())
                 .withStyle(ChatFormatting.YELLOW), false);
         return InteractionResult.CONSUME;

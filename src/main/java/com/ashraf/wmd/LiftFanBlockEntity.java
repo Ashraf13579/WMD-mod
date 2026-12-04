@@ -7,7 +7,6 @@ import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -33,7 +32,7 @@ public class LiftFanBlockEntity extends AirEngineBlockEntity implements CopycatS
     private Vec3 levI = Vec3.ZERO;
     private double share;
 
-    private float tSpool, cSpool, tLouvre, cLouvre, pLouvre;
+    private float tSpool, cSpool, pSpool, tLouvre, cLouvre, pLouvre;
     private double fanAngle, pFan;
 
     public LiftFanBlockEntity(BlockPos pos, BlockState state) {
@@ -41,6 +40,10 @@ public class LiftFanBlockEntity extends AirEngineBlockEntity implements CopycatS
     }
 
     static boolean lifting(UUID ship) { return ship != null && LIFTING.contains(ship); }
+    float spoolShown() { return cSpool; }
+    float spoolShown(float pt) { return Mth.lerp(pt, pSpool, cSpool); }
+    float louvreShown(float pt) { return Mth.lerp(pt, pLouvre, cLouvre); }
+    float fanAngleShown(float pt) { return (float) Mth.lerp(pt, pFan, fanAngle); }
 
     @Override public CopycatState copycat() { return copycat; }
     @Override public void copycatChanged() { syncNow(); }
@@ -125,7 +128,7 @@ public class LiftFanBlockEntity extends AirEngineBlockEntity implements CopycatS
 
     @Override
     protected void easeTick(Level lv) {
-        pFan = fanAngle; pLouvre = cLouvre;
+        pFan = fanAngle; pLouvre = cLouvre; pSpool = cSpool;
         float up = 1.0F / Balance.LIFT_SPOOL_UP * 1.3F, down = 1.0F / Balance.LIFT_SPOOL_DOWN * 1.3F;
         cSpool = tSpool > cSpool ? approach(cSpool, tSpool, up) : approach(cSpool, tSpool, down);
         cLouvre = approach(cLouvre, tLouvre, (float) Balance.LIFT_LOUVRE_RATE / 20.0F * 1.3F);
@@ -148,10 +151,10 @@ public class LiftFanBlockEntity extends AirEngineBlockEntity implements CopycatS
 
     @Override
     protected void clientEffects(Level lv) {
-        if (cSpool < 0.4F || lv.random.nextFloat() > cSpool * 0.6F) return;
+        if (cSpool < 0.4F || lv.random.nextFloat() > cSpool * 0.25F) return;
         var rnd = lv.random;
         double[] c = worldPoint((rnd.nextDouble() - 0.5) * 1.6, -0.2, (rnd.nextDouble() - 0.5) * 1.6), d = worldPoint(0.0, -1.4, 0.0), o = worldPoint(0.0, -0.2, 0.0);
-        lv.addParticle(ParticleTypes.CLOUD, c[0], c[1], c[2], (d[0] - o[0]) * 0.35, (d[1] - o[1]) * 0.35, (d[2] - o[2]) * 0.35);
+        lv.addParticle(WmdParticles.JET_SMOKE.get(), c[0], c[1], c[2], (d[0] - o[0]) * 0.2, (d[1] - o[1]) * 0.2, (d[2] - o[2]) * 0.2);
         AirFx.downwash(lv, o[0], o[1], o[2], cSpool, 2.5);
     }
 
@@ -187,7 +190,7 @@ public class LiftFanBlockEntity extends AirEngineBlockEntity implements CopycatS
         float sp = Mth.clamp(tag.getFloat("lfSpool"), 0.0F, 1.0F), lo = Mth.clamp(tag.getFloat("lfLouvre"), -45.0F, 45.0F);
         if (level != null && level.isClientSide) { tSpool = sp; tLouvre = lo; return; }
         spool = sp; louvre = lo;
-        tSpool = cSpool = sp; tLouvre = cLouvre = pLouvre = lo;
+        tSpool = cSpool = pSpool = sp; tLouvre = cLouvre = pLouvre = lo;
     }
 
     @Override

@@ -157,6 +157,7 @@ public class WingSectionBlock extends BaseEntityBlock {
     public static final ModelProperty<BlockState> SKIN = new ModelProperty<>();
 
     public static final ModelProperty<Integer> HALVES = new ModelProperty<>();
+    public static final ModelProperty<Integer> PAINT = new ModelProperty<>();
 
     static int halfSide(int h, boolean top) { return (h >> (top ? 0 : 8)) & 7; }
     static int halfPx(int h, boolean top) { return (h >> (top ? 3 : 11)) & 31; }
@@ -223,7 +224,8 @@ public class WingSectionBlock extends BaseEntityBlock {
         return Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 2 : 4) : (dz > 0 ? 3 : 1);
     }
 
-    public static class BE extends BlockEntity implements CopycatState.Host {
+    public static class BE extends BlockEntity implements CopycatState.Host, PaintState.Host {
+        private final PaintState paint = new PaintState();
         private final CopycatState copycat = new CopycatState();
 
         int halves;
@@ -237,6 +239,8 @@ public class WingSectionBlock extends BaseEntityBlock {
         }
 
         @Override public CopycatState copycat() { return copycat; }
+        @Override public PaintState paint() { return paint; }
+        @Override public void paintChanged() { copycatChanged(); }
 
         @Override
         public void copycatChanged() {
@@ -245,24 +249,27 @@ public class WingSectionBlock extends BaseEntityBlock {
         }
 
         @Override public ModelData getModelData() {
-            if (copycat.shown() == null && halves == 0) return ModelData.EMPTY;
+            int pv = paint.primary();
+            if (copycat.shown() == null && halves == 0 && pv == 0) return ModelData.EMPTY;
             ModelData.Builder m = ModelData.builder();
             if (copycat.shown() != null) m.with(SKIN, copycat.shown());
             if (halves != 0) m.with(HALVES, halves);
+            if (pv != 0) m.with(PAINT, pv);
             return m.build();
         }
 
         @Override
-        protected void saveAdditional(CompoundTag tag, HolderLookup.Provider r) { super.saveAdditional(tag, r); copycat.save(tag, r); if (halves != 0) tag.putInt("wsHalf", halves); }
+        protected void saveAdditional(CompoundTag tag, HolderLookup.Provider r) { super.saveAdditional(tag, r); copycat.save(tag, r); paint.save(tag); if (halves != 0) tag.putInt("wsHalf", halves); }
 
         @Override
         protected void loadAdditional(CompoundTag tag, HolderLookup.Provider r) {
             super.loadAdditional(tag, r);
             copycat.load(tag, r, level != null && level.isClientSide);
+            paint.load(tag, level != null && level.isClientSide);
             halves = tag.getInt("wsHalf");
         }
 
-        @Override public CompoundTag getUpdateTag(HolderLookup.Provider r) { CompoundTag t = super.getUpdateTag(r); copycat.putSync(t); t.putInt("wsHalf", halves); return t; }
+        @Override public CompoundTag getUpdateTag(HolderLookup.Provider r) { CompoundTag t = super.getUpdateTag(r); copycat.putSync(t); paint.putSync(t); t.putInt("wsHalf", halves); return t; }
         @Override public Packet<ClientGamePacketListener> getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
 
         @Override

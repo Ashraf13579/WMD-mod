@@ -132,7 +132,7 @@ public class BayScreen extends AbstractContainerScreen<BayMenu> {
     }
 
     private int airK() {
-        return BayModuleBlockEntity.airKindOf(SeekerModuleItem.kindOf(menu.slots.get(BayMenu.SEEKER_INDEX).getItem()), BayModuleBlockEntity.motorVariant(menu.slots.get(1).getItem()));
+        return BayModuleBlockEntity.airKindOf(SeekerModuleItem.kindOf(menu.slots.get(BayMenu.SEEKER_INDEX).getItem()), BayModuleBlockEntity.motorVariant(menu.slots.get(1).getItem()), menu.slots.get(3).getItem());
     }
 
     private boolean airOnlyIn() {
@@ -334,7 +334,7 @@ public class BayScreen extends AbstractContainerScreen<BayMenu> {
             Component l1 = k < 0 ? Component.translatable("gui.wmd.bay.air_hint1")
                     : Component.translatable("gui.wmd.bay.air_need1", Component.translatable("gui.wmd.bay.air_short." + k), BayModuleBlockEntity.airTier(k));
             Component l2 = k < 0 ? Component.translatable("gui.wmd.bay.air_hint2")
-                    : Component.translatable(k == BayModuleBlockEntity.AIR_ASHM ? "gui.wmd.bay.air_need2_ashm" : k == AirMissiles.AGM ? "gui.wmd.bay.air_need2_he"
+                    : Component.translatable(k == BayModuleBlockEntity.AIR_ASHM ? "gui.wmd.bay.air_need2_ashm" : k == AirMissiles.AGM || k == AirMissiles.AGM_FF ? "gui.wmd.bay.air_need2_he"
                             : k == AirMissiles.METEOR ? "gui.wmd.bay.air_need2_meteor" : k == AirMissiles.HEAVY ? "gui.wmd.bay.air_need2_heavy" : "gui.wmd.bay.air_need2_frag");
             fitted(g, l1, BayMenu.CAM_X + 24, BayMenu.MOD_Y + 1, k < 0 ? WmdUi.TEXT_MUTED : WmdUi.BLUE_LIGHT, 164 - BayMenu.CAM_X - 24);
             fitted(g, l2, BayMenu.CAM_X + 24, BayMenu.MOD_Y + 10, WmdUi.TEXT_MUTED, 164 - BayMenu.CAM_X - 24);
@@ -404,14 +404,14 @@ public class BayScreen extends AbstractContainerScreen<BayMenu> {
 
     static ItemStack airNeed(int i, int k) {
         int tier = BayModuleBlockEntity.airTier(k);
-        boolean t2 = tier == 2, t4 = tier == 4, he = k == AirMissiles.AGM || k == BayModuleBlockEntity.AIR_ASHM;
+        boolean t2 = tier == 2, t4 = tier == 4, he = k == AirMissiles.AGM || k == AirMissiles.AGM_FF || k == BayModuleBlockEntity.AIR_ASHM;
         net.minecraft.world.item.Item it = switch (i) {
             case 0 -> t2 ? Wmd.AIRFRAME_T2.get() : t4 ? Wmd.AIRFRAME_T4.get() : Wmd.AIRFRAME_T3.get();
             case 1 -> k == BayModuleBlockEntity.AIR_ASHM ? Wmd.JET_ENGINE.get() : k == AirMissiles.METEOR ? Wmd.MOTOR_RAMJET.get() : k == AirMissiles.HEAVY ? Wmd.MOTOR_HEAVY.get()
                     : t2 ? Wmd.MOTOR_T2.get() : Wmd.MOTOR_T3.get();
             case 2 -> t2 ? Wmd.GUIDANCE_T2.get() : t4 ? Wmd.GUIDANCE_T4.get() : Wmd.GUIDANCE_T3.get();
             case 3 -> he ? Wmd.WARHEAD_HE_T1.get() : k == AirMissiles.HEAVY ? Wmd.WARHEAD_ROD_RING.get() : Wmd.WARHEAD_FRAG.get();
-            default -> k == AirMissiles.HEAT ? Wmd.HEAT_SEEKER.get() : k == AirMissiles.ARM ? Wmd.ARM_SEEKER.get() : k == AirMissiles.AGM ? Wmd.LASER_SEEKER.get()
+            default -> k == AirMissiles.HEAT || k == AirMissiles.AGM_FF ? Wmd.HEAT_SEEKER.get() : k == AirMissiles.ARM ? Wmd.ARM_SEEKER.get() : k == AirMissiles.AGM ? Wmd.LASER_SEEKER.get()
                     : net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(Wmd.MODID,
                             k == AirMissiles.HEAVY ? "datalink_seeker" : "radar_seeker"));
         };

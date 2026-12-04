@@ -62,16 +62,60 @@ final class SableDebris {
         return s.getUniqueId();
     }
 
-    static UUID assembleShip(ServerLevel level, BlockPos anchor, List<BlockPos> blocks, String name) {
+    static UUID splitFromShip(ServerLevel level, UUID parentShip, BlockPos anchor, List<BlockPos> blocks, Vec3 kickVel, Vec3 tumbleAng, long until) {
+        if (parentShip == null || blocks == null || blocks.isEmpty()) return null;
+        ServerSubLevel parent = get(level, parentShip);
+        if (parent == null) return null;
+        dev.ryanhcode.sable.companion.math.Pose3dc parentPose = parent.logicalPose();
+        Vector3d worldPos = parentPose.transformPosition(new Vector3d(anchor.getX() + 0.5, anchor.getY() + 0.5, anchor.getZ() + 0.5), new Vector3d());
+        org.joml.Quaterniond parentOri = new org.joml.Quaterniond(parentPose.orientation());
+        RigidBodyHandle ph = RigidBodyHandle.of(parent);
+        Vector3d pVel = (ph != null && ph.isValid()) ? ph.getLinearVelocity(new Vector3d()) : new Vector3d();
+        Vector3d pAng = (ph != null && ph.isValid()) ? ph.getAngularVelocity(new Vector3d()) : new Vector3d();
+
         int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos p : blocks) {
             x0 = Math.min(x0, p.getX()); y0 = Math.min(y0, p.getY()); z0 = Math.min(z0, p.getZ());
             x1 = Math.max(x1, p.getX()); y1 = Math.max(y1, p.getY()); z1 = Math.max(z1, p.getZ());
         }
+        ServerSubLevel s;
+        spawning = true;
+        try {
+            s = SubLevelAssemblyHelper.assembleBlocks(level, anchor, blocks, new BoundingBox3i(x0, y0, z0, x1, y1, z1));
+        } finally {
+            spawning = false;
+        }
+        if (s == null || s.isRemoved()) return null;
+        mark(s, until);
+        RigidBodyHandle h = RigidBodyHandle.of(s);
+        if (h != null && h.isValid()) {
+            h.teleport(worldPos, parentOri);
+            h.addLinearAndAngularVelocity(
+                    pVel.add(kickVel.x, kickVel.y, kickVel.z),
+                    pAng.add(tumbleAng.x, tumbleAng.y, tumbleAng.z));
+        }
+        wake(level, s);
+        return s.getUniqueId();
+    }
+
+    static UUID assembleShip(ServerLevel level, BlockPos anchor, List<BlockPos> blocks, String name) {
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+        for (BlockPos p : blocks) {
+            x0 = Math.min(x0, p.getX()); y0 = Math.min(y0, p.getY()); z0 = Math.min(z0, p.getZ());
+            x1 = Math.max(x1, p.getX()); y1 = Math.max(y1, p.getY()); z1 = Math.max(z1, p.getZ());
+            net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(p);
+            if (ShipRelink.ours(be)) ShipRelink.stamp(be);
+        }
         ServerSubLevel s = SubLevelAssemblyHelper.assembleBlocks(level, anchor, blocks, new BoundingBox3i(x0, y0, z0, x1, y1, z1));
         if (s == null || s.isRemoved()) return null;
         s.setName(name);
         wake(level, s);
+        java.util.List<net.minecraft.world.level.block.entity.BlockEntity> plotBes = new java.util.ArrayList<>();
+        for (BlockPos q : SableBridge.blockEntitiesOn(level, s.getUniqueId())) {
+            net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(q);
+            if (be != null) plotBes.add(be);
+        }
+        ShipRelink.collect(level, plotBes, "assemble " + name);
         return s.getUniqueId();
     }
 

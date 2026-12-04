@@ -142,6 +142,20 @@ public class AirSearchRadarBlockEntity extends ProcessUnitBlockEntity implements
         return !(VnBridge.present() && VnBridge.spares(owner, shooter));
     }
 
+    private final java.util.LinkedHashMap<UUID, Integer> marks = new java.util.LinkedHashMap<>();
+    private static final int MARK_MAX = 24;
+
+    void setMark(UUID ship, int mode) {
+        if (ship == null) return;
+        marks.remove(ship);
+        if (mode == 1 || mode == 2) {
+            marks.put(ship, mode);
+            while (marks.size() > MARK_MAX) marks.remove(marks.keySet().iterator().next());
+        }
+        if (mode != 1 && level instanceof ServerLevel sl) TrackNet.clearShipMark(sl, getOwner(), frequency, ship);
+        setChanged();
+    }
+
     private void sweep(ServerLevel sl, long now) {
         if (!AirGate.on()) return;
         UUID owner = getOwner();
@@ -159,11 +173,13 @@ public class AirSearchRadarBlockEntity extends ProcessUnitBlockEntity implements
             if (hd > Balance.ASR_CLUTTER_RANGE && !Double.isNaN(a.agl()) && a.agl() < Balance.ASR_CLUTTER_AGL) continue;
             if (masked(sl, me, p)) continue;
             if (fm.chaffHides(me.x, me.z, p.x, p.z)) continue;
-            ShipFaction.Relation rel = ShipFaction.relation(sl, a.id(), owner, this);
+            int mark = marks.getOrDefault(a.id(), 0);
+            ShipFaction.Relation rel = mark == 1 ? ShipFaction.Relation.HOSTILE : mark == 2 ? ShipFaction.Relation.FRIENDLY : ShipFaction.relation(sl, a.id(), owner, this);
             if (rel == ShipFaction.Relation.HOSTILE && owner != null) {
                 SableBridge.ShipInfo si = SableBridge.shipInfo(sl, a.id());
-                if (si != null && si.isLarge()) TrackNet.reportShip(sl, owner, frequency, a.id(), now);
-                else { TrackNet.reportAircraft(sl, owner, frequency, a.id(), now); CcContactWatch.aircraft(sl, owner, a, now); hostiles++; }
+                if (si != null && si.isLarge()) TrackNet.reportShip(sl, owner, frequency, a.id(), now, mark == 1);
+                else { TrackNet.reportAircraft(sl, owner, frequency, a.id(), now); CcContactWatch.aircraft(sl, owner, a, now); hostiles++;
+                    CiwsBlockEntity.wake(sl, owner, frequency, a.pos()); }
             }
             if (rel != ShipFaction.Relation.FRIENDLY) Rwr.search(sl, a.id(), me, owner, "air_search_radar", worldPosition.asLong(), now);
             CompoundTag c = new CompoundTag();
@@ -171,6 +187,8 @@ public class AirSearchRadarBlockEntity extends ProcessUnitBlockEntity implements
             c.putInt("z", (int) Math.round(dz));
             c.putInt("y", (int) Math.round(p.y));
             c.putInt("r", rel.code());
+            c.putUUID("id", a.id());
+            c.putInt("k", mark);
             c.putInt("b", a.blocks());
             c.putInt("s", (int) Math.round(a.speedBps()));
             Vec3 v = a.vel();
@@ -328,6 +346,9 @@ public class AirSearchRadarBlockEntity extends ProcessUnitBlockEntity implements
         tag.putInt("asrFreq", frequency);
         tag.putBoolean("asrOff", off);
         tag.put("asrContacts", contacts);
+        ListTag ml = new ListTag();
+        for (java.util.Map.Entry<UUID, Integer> e : marks.entrySet()) { CompoundTag m = new CompoundTag(); m.putUUID("i", e.getKey()); m.putInt("m", e.getValue()); ml.add(m); }
+        tag.put("asrMarks", ml);
     }
 
     @Override
@@ -338,6 +359,8 @@ public class AirSearchRadarBlockEntity extends ProcessUnitBlockEntity implements
         if (tag.contains("asrFreq")) frequency = Mth.clamp(tag.getInt("asrFreq"), 1, 9999);
         off = tag.getBoolean("asrOff");
         contacts = tag.contains("asrContacts") ? tag.getList("asrContacts", Tag.TAG_COMPOUND) : new ListTag();
+        marks.clear();
+        for (Tag t : tag.getList("asrMarks", Tag.TAG_COMPOUND)) { CompoundTag m = (CompoundTag) t; if (m.hasUUID("i") && marks.size() < MARK_MAX) marks.put(m.getUUID("i"), Mth.clamp(m.getInt("m"), 1, 2)); }
     }
 
     @Override

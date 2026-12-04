@@ -137,6 +137,7 @@ public final class Artillery {
         CcTarget t = CcTarget.of(owner);
         if (t != null && t.source() == CcTarget.SRC_DESIGNATOR && now - t.timeMs() < recent && Math.hypot(t.x() + 0.5 - x, t.z() + 0.5 - z) <= Balance.ART_SPOT_RADIUS) return true;
         if (Drones.sees(server, owner, x, z)) return true;
+        if (PhotoIntel.marked(server, owner, x, z)) return true;
         ReconData.Entry e = ReconData.get(server).entry(owner);
         if (e != null && e.snap != null && now - e.snap.timeMs() < recent) {
             ReconData.Snapshot s = e.snap;

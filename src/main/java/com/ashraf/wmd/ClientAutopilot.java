@@ -127,6 +127,11 @@ public final class ClientAutopilot {
 
     private static double[] screenLocal(JetCockpitBlockEntity be) {
         if (be.deck()) return new double[] { 0.0, 11.1 / 16.0, 11.5 / 16.0, 0.0, 0.866, -0.5 };
+        if (be.b2()) return new double[] { seatIdx == 1 ? -5.0 / 16.0 : 5.0 / 16.0, 26.3 / 16.0, 1.5 + 0.2 / 16.0, 0.0, 0.0, -1.0 };
+        if (be.modular()) {
+            if (be.tandem() && seatIdx == 1) return new double[] { -3.3 / 16.0, 26.2 / 16.0, (24.0 - 4.8) / 16.0, 0.0, 0.0, -1.0 };
+            return new double[] { -3.1 / 16.0, 25.4 / 16.0, (be.tandem() ? 42.7 : 28.7) / 16.0, 0.0, 0.0, -1.0 };
+        }
         if (be.tandem() && seatIdx == 1) return new double[] { -3.3 / 16.0, 9.0 / 16.0, 25.3 / 16.0, 0.0, 0.0, -1.0 };
         double pf = (be.tandem() ? 32.0 : 0.0) + 26.0;
         return new double[] { -3.3 / 16.0, 9.8 / 16.0, (pf - 0.6) / 16.0, 0.0, 0.0, -1.0 };

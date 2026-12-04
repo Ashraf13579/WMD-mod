@@ -106,9 +106,7 @@ public final class ClientAam {
             for (int i = 0; i < 60; i++)
                 level.addAlwaysVisibleParticle(ParticleTypes.FIREWORK, true, at.x + r.nextGaussian() * 1.5, at.y + r.nextGaussian() * 1.5, at.z + r.nextGaussian() * 1.5,
                         v.x * 0.3 + r.nextGaussian() * 0.12, v.y * 0.3 + r.nextGaussian() * 0.12, v.z * 0.3 + r.nextGaussian() * 0.12);
-            for (int i = 0; i < 14; i++)
-                level.addAlwaysVisibleParticle(WmdParticles.TRAIL_SMOKE.get(), true, at.x + r.nextGaussian() * 2.0, at.y + r.nextGaussian() * 2.0, at.z + r.nextGaussian() * 2.0,
-                        r.nextGaussian() * 0.03, r.nextGaussian() * 0.03, r.nextGaussian() * 0.03);
+
         }
     }
 
@@ -123,13 +121,7 @@ public final class ClientAam {
             level.addAlwaysVisibleParticle(WmdParticles.ROCKET_FLAME.get(), true,
                     at.x + back.x * 1.5 + r.nextGaussian() * 0.3, at.y + back.y * 1.5 + r.nextGaussian() * 0.3, at.z + back.z * 1.5 + r.nextGaussian() * 0.3,
                     back.x * 0.2 + r.nextGaussian() * 0.05, back.y * 0.2 + r.nextGaussian() * 0.05, back.z * 0.2 + r.nextGaussian() * 0.05);
-        WmdSmokeParticle.nextSize = (float) Balance.AAM_LAUNCH_SMOKE_SIZE;
-        try {
-            for (int i = 0; i < Balance.AAM_LAUNCH_SMOKE; i++)
-                level.addAlwaysVisibleParticle(WmdParticles.TRAIL_SMOKE.get(), true,
-                        at.x + back.x * 1.5 + r.nextGaussian() * 0.3, at.y + back.y * 1.5 + r.nextGaussian() * 0.3, at.z + back.z * 1.5 + r.nextGaussian() * 0.3,
-                        back.x * 0.2 + r.nextGaussian() * 0.05, back.y * 0.2 + r.nextGaussian() * 0.05, back.z * 0.2 + r.nextGaussian() * 0.05);
-        } finally { WmdSmokeParticle.nextSize = 1.0F; }
+
     }
 
     static Vec3 position(Shot s, double t) {
@@ -160,7 +152,7 @@ public final class ClientAam {
             double step = ramjet ? Balance.AAM_RAMJET_SMOKE_STEP : s.kind == AirMissiles.HEAVY ? Balance.AAM_HEAVY_SMOKE_STEP : 1.2;
             float size = ramjet ? (float) Balance.AAM_RAMJET_SMOKE_SIZE : s.kind == AirMissiles.HEAVY ? (float) (s.burning ? Balance.AAM_HEAVY_SMOKE_SIZE : Balance.AAM_HEAVY_COAST_SIZE) : 1.0F;
             int n = Math.max(1, (int) Math.ceil(from.distanceTo(p) / step));
-            WmdSmokeParticle.nextSize = size;
+            WmdSmokeParticle.nextSize = size * (float) Balance.AAM_TRAIL_SCALE;
             try {
                 for (int i = 0; i < n; i++) {
                     Vec3 q = from.add(p.subtract(from).scale(i / (double) n)).add(back.scale(1.6));

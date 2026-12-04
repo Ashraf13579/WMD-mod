@@ -31,7 +31,7 @@ public class ServiceReceptacleBlockEntity extends P6DriveBlockEntity {
     private long drivesAt = Long.MIN_VALUE / 2;
 
     private boolean tOpen;
-    private float cDoor;
+    private float cDoor, pDoor;
 
     public ServiceReceptacleBlockEntity(BlockPos pos, BlockState state) {
         super(ServiceBlocks.SERVICE_RECEPTACLE_BE.get(), pos, state, 0, 1, 0);
@@ -44,14 +44,29 @@ public class ServiceReceptacleBlockEntity extends P6DriveBlockEntity {
     }
 
     Vec3[] facePoint() {
+        Vec3 door = door();
+        if (door != null) {
+            Vec3 p = SableBridge.toWorld(level, door), q = SableBridge.toWorld(level, door.add(0.0, 1.0, 0.0));
+            if (p != null && q != null) return new Vec3[] { p, q.subtract(p).normalize() };
+        }
         Vec3 p = SableBridge.toWorld(level, plotPoint(FACE[0], FACE[1], FACE[2]));
         Vec3 q = SableBridge.toWorld(level, plotPoint(FACE[0] + NORMAL[0], FACE[1] + NORMAL[1], FACE[2] + NORMAL[2]));
         if (p == null || q == null) return null;
         return new Vec3[] { p, q.subtract(p).normalize() };
     }
 
+    private Vec3 door;
+    private long doorAt = Long.MIN_VALUE / 2;
+    private Vec3 door() {
+        if (!(level instanceof ServerLevel sl)) return null;
+        long now = sl.getGameTime();
+        if (now - doorAt >= 100L || now < doorAt) { doorAt = now; door = JetDamage.fuelDoor(sl, worldPosition); }
+        return door;
+    }
+
     boolean exposed() {
         if (level == null) return false;
+        if (door() != null) return true;
         BlockPos f = worldPosition.relative(front());
         BlockState st = level.getBlockState(f);
         return st.isAir() || st.getCollisionShape(level, f).isEmpty();
@@ -135,13 +150,16 @@ public class ServiceReceptacleBlockEntity extends P6DriveBlockEntity {
     @Override protected String detail() { return (coupled ? "coupled" : sentOpen ? "door open" : "door closed") + (ship != null ? ", ship " + ship : ", not on a ship"); }
 
     @Override
-    protected void clientExtra(Level lv) { cDoor = Mth.approach(cDoor, tOpen ? 1.0F : 0.0F, 1.0F / 16.0F); }
+    protected void clientExtra(Level lv) { pDoor = cDoor; cDoor = Mth.approach(cDoor, tOpen ? 1.0F : 0.0F, 1.0F / 16.0F); }
 
     @Override protected boolean runningClient() { return false; }
 
+    float doorShown(float pt) { float d = Mth.lerp(pt, pDoor, cDoor); return d * d * (3.0F - 2.0F * d); }
+
     @Override
     public void ccAnimate(CcBones model, double tt, float pt) {
-        final float k = cDoor * cDoor * (3.0F - 2.0F * cDoor);
+        final float d = Mth.lerp(pt, pDoor, cDoor);
+        final float k = d * d * (3.0F - 2.0F * d);
         model.getBone("door").ifPresent(b -> b.setRotX(105.0F * k * Mth.DEG_TO_RAD * RX));
         model.getBone("lamp").ifPresent(b -> b.setHidden(!tOpen));
     }

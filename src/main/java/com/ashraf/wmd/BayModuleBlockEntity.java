@@ -203,18 +203,24 @@ public class BayModuleBlockEntity extends BlockEntity implements Owned, GeoBlock
         return MissilePartItem.JET.equals(motorVariant) ? AIR_ASHM : MissilePartItem.RAMJET.equals(motorVariant) ? AirMissiles.METEOR : k;
     }
 
+    public static int airKindOf(String seeker, String motorVariant, ItemStack warhead) {
+        int k = airKindOf(seeker, motorVariant);
+        boolean he = warhead.getItem() instanceof MissilePartItem w && w.slot() == 3 && (w.variant().isEmpty() || "he".equals(w.variant()));
+        return k == AirMissiles.HEAT && he ? AirMissiles.AGM_FF : k;
+    }
+
     static String motorVariant(ItemStack s) { return s.getItem() instanceof MissilePartItem p && p.slot() == 1 ? p.variant() : ""; }
 
-    public static int airArt(int k) { return k == AIR_ASHM ? AirMissiles.RADAR : k; }
+    public static int airArt(int k) { return k == AIR_ASHM ? AirMissiles.RADAR : k == AirMissiles.AGM_FF ? AirMissiles.AGM : k; }
 
-    public static int airTier(int k) { return k == AirMissiles.HEAT || k == AirMissiles.AGM ? 2 : k == AirMissiles.HEAVY ? 4 : 3; }
+    public static int airTier(int k) { return k == AirMissiles.HEAT || k == AirMissiles.AGM || k == AirMissiles.AGM_FF ? 2 : k == AirMissiles.HEAVY ? 4 : 3; }
 
     public static String airMotor(int k) { return k == AIR_ASHM ? MissilePartItem.JET : k == AirMissiles.METEOR ? MissilePartItem.RAMJET : k == AirMissiles.HEAVY ? MissilePartItem.HEAVY : ""; }
 
     public static int airYield(int k) { return k == AIR_ASHM ? Balance.ASHM_BAY_YIELD : k == AirMissiles.HEAVY ? Balance.BAY_AIR_HEAVY_YIELD : Balance.BAY_AIR_YIELD; }
-    public int airKind() { return airKindOf(SeekerModuleItem.kindOf(seekerSlot.getStackInSlot(0)), motorVariant(parts.getStackInSlot(1))); }
+    public int airKind() { return airKindOf(SeekerModuleItem.kindOf(seekerSlot.getStackInSlot(0)), motorVariant(parts.getStackInSlot(1)), parts.getStackInSlot(3)); }
 
-    public static String airWarhead(int k) { return k == AirMissiles.AGM || k == AIR_ASHM ? "he" : k == AirMissiles.HEAVY ? WarheadType.ROD_RING.id : "frag"; }
+    public static String airWarhead(int k) { return k == AirMissiles.AGM || k == AirMissiles.AGM_FF || k == AIR_ASHM ? "he" : k == AirMissiles.HEAVY ? WarheadType.ROD_RING.id : "frag"; }
 
     public boolean airOnlyPartIn() {
         String sk = SeekerModuleItem.kindOf(seekerSlot.getStackInSlot(0));

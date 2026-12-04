@@ -11,6 +11,9 @@ public final class DhBridge {
     record CloudRequest(double x, double y, double z, int tier, WarheadType type, long start) {}
     static final java.util.List<CloudRequest> PENDING = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    static final java.util.Map<Long, net.minecraft.world.level.block.state.BlockState> MACHINES = Statics.client(new java.util.HashMap<>());
+    private static final int MAX_MACHINES = 512;
+
     static volatile boolean ready;
     private static boolean failed;
     private static Boolean loaded;
@@ -27,6 +30,15 @@ public final class DhBridge {
         if (type == WarheadType.DECOY || type == WarheadType.CLUSTER || type == WarheadType.INTERCEPTOR) return;
         net.minecraft.client.multiplayer.ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
         if (level != null) PENDING.add(new CloudRequest(x, y, z, tier, type, level.getGameTime()));
+    }
+
+    static void initModels() {
+        if (failed || !loaded()) return;
+        try {
+            DhModels.init();
+        } catch (Throwable t) {
+            Wmd.LOGGER.info("Distant Horizons block-model silhouettes unavailable (requires DH 3.4+): {}", t.toString());
+        }
     }
 
     static void tick(ClientLevel level, Vec3 cam) {
@@ -66,8 +78,17 @@ public final class DhBridge {
         try { return DhFar.hidden; } catch (Throwable t) { return false; }
     }
 
+    static void rememberMachine(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        if (failed || !loaded() || pos == null || state == null) return;
+        if (!MachineSilhouettes.handles(state)) return;
+        long key = pos.asLong();
+        if (!MACHINES.containsKey(key) && MACHINES.size() >= MAX_MACHINES) return;
+        MACHINES.put(key, state);
+    }
+
     static void clear() {
         PENDING.clear();
+        MACHINES.clear();
         if (!loaded()) return;
         try {
             DhFar.reset();

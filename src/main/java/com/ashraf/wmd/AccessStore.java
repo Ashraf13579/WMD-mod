@@ -38,9 +38,13 @@ public final class AccessStore extends SavedData {
 
     record Machine(String block, String dim, long pos, long seen) {}
 
+    public record Zone(String dim, int x, int z, int r) {}
+    static final int MAX_ZONES = 6, ZONE_R_MIN = 100, ZONE_R_MAX = 3_000, ZONE_R_STEP = 100, ZONE_R_DEFAULT = 500;
+
     final Map<UUID, Map<UUID, Grant>> grants = new HashMap<>();
     final Map<UUID, Set<String>> publics = new HashMap<>();
     final Map<UUID, Map<String, Machine>> machines = new HashMap<>();
+    final Map<UUID, List<Zone>> zones = new HashMap<>();
 
     public AccessStore() {}
 
@@ -159,12 +163,28 @@ public final class AccessStore extends SavedData {
 
     Map<String, Machine> machinesOf(UUID owner) { return machines.computeIfAbsent(owner, k -> new LinkedHashMap<>()); }
 
+    List<Zone> zonesOf(UUID owner) { return zones.computeIfAbsent(owner, k -> new ArrayList<>()); }
+
+    public static boolean inRestrictedZone(ServerLevel level, UUID owner, net.minecraft.world.phys.Vec3 pos) {
+        AccessStore st = of(level);
+        List<Zone> zs = st == null || owner == null || pos == null ? null : st.zones.get(owner);
+        if (zs == null || zs.isEmpty()) return false;
+        String dim = level.dimension().location().toString();
+        for (Zone z : zs) {
+            if (!z.dim().equals(dim)) continue;
+            double dx = pos.x - z.x(), dz = pos.z - z.z();
+            if (dx * dx + dz * dz <= (double) z.r() * z.r()) return true;
+        }
+        return false;
+    }
+
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag owners = new ListTag();
         Set<UUID> all = new HashSet<>(grants.keySet());
         all.addAll(publics.keySet());
         all.addAll(machines.keySet());
+        all.addAll(zones.keySet());
         for (UUID owner : all) {
             CompoundTag o = new CompoundTag();
             o.putUUID("owner", owner);
@@ -194,6 +214,9 @@ public final class AccessStore extends SavedData {
                 ml.add(m);
             }
             o.put("machines", ml);
+            ListTag zl = new ListTag();
+            for (Zone z : zones.getOrDefault(owner, List.of())) { CompoundTag zt = new CompoundTag(); zt.putString("dim", z.dim()); zt.putInt("x", z.x()); zt.putInt("z", z.z()); zt.putInt("r", z.r()); zl.add(zt); }
+            o.put("zones", zl);
             owners.add(o);
         }
         tag.put("owners", owners);
@@ -215,6 +238,10 @@ public final class AccessStore extends SavedData {
                 s.grantsOf(owner).put(g.getUUID("id"), gr);
             }
             for (Tag pt : o.getList("public", Tag.TAG_STRING)) s.publicsOf(owner).add(pt.getAsString());
+            for (Tag zt : o.getList("zones", Tag.TAG_COMPOUND)) {
+                CompoundTag z = (CompoundTag) zt;
+                if (s.zonesOf(owner).size() < MAX_ZONES) s.zonesOf(owner).add(new Zone(z.getString("dim"), z.getInt("x"), z.getInt("z"), Math.max(ZONE_R_MIN, Math.min(ZONE_R_MAX, z.getInt("r")))));
+            }
             for (Tag mt : o.getList("machines", Tag.TAG_COMPOUND)) {
                 CompoundTag m = (CompoundTag) mt;
                 String dim = m.getString("dim");

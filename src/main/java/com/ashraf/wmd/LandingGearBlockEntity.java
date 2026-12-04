@@ -60,6 +60,8 @@ public class LandingGearBlockEntity extends ProcessUnitBlockEntity implements Ow
     volatile double share = 1.0;
     volatile boolean parked = true;
 
+    volatile boolean reverser;
+
     volatile net.minecraft.world.phys.Vec3 towHand;
     volatile boolean towOnShip;
     volatile double towLen = Balance.TOW_LEN_MIN;
@@ -75,6 +77,7 @@ public class LandingGearBlockEntity extends ProcessUnitBlockEntity implements Ow
 
     private double lastT = Double.NaN, wheelAngle;
     private float extShown, compShown, rollShown, steerShown, tiltShown;
+    float extShown() { return extShown; }
 
     public LandingGearBlockEntity(BlockPos pos, BlockState state) {
         super(state.is(AirBlocks.LANDING_GEAR_LARGE.get()) ? AirBlocks.LANDING_GEAR_LARGE_BE.get() : state.is(AirBlocks.LANDING_GEAR_BOGIE.get()) ? AirBlocks.LANDING_GEAR_BOGIE_BE.get()
@@ -331,6 +334,7 @@ public class LandingGearBlockEntity extends ProcessUnitBlockEntity implements Ow
 
         if (towHand == null) steer = role == NOSE && o != null ? Math.max(-1.0F, Math.min(1.0F, Balance.GEAR_STEER_SENSE * o.rudder())) : 0.0F;
         parked = (o == null || o.throttle() < 0.05) && now >= driveUntil;
+        if (now % 20 == 0) reverser = ship != null && JetDamage.has(sl, ship, AirframeUpgrade.REVERSERS);
         if (ship != null && now % 20 == 0) { double sum = loadAboard(sl, ship); share = sum > 0.0 ? Math.min(1.0, loadFactor() / sum) : 1.0; }
         if (!locked() || ship == null) { wow = false; comp = 0.0F; rollSpeed = 0.0F; }
         int airBefore = airTicks;

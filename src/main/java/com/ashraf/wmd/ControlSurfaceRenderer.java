@@ -35,10 +35,14 @@ public class ControlSurfaceRenderer implements BlockEntityRenderer<ControlSurfac
         mesh.draw("flap", ps.last(), buffers, light, OverlayTexture.NO_OVERLAY);
         draw(mesh, "housing_flap", skin, be, ps, buffers, light);
         ps.popPose();
+        if (be.paint().hasDecals()) ClientStickers.drawBlockDecals(be.paint(), ps, buffers, light, OverlayTexture.NO_OVERLAY);
     }
 
     private static void draw(MeshModel mesh, String bone, BlockState skin, ControlSurfaceBlock.BE be, PoseStack ps, MultiBufferSource buffers, int light) {
-        if (skin == null) mesh.draw(bone, ps.last(), buffers, light, OverlayTexture.NO_OVERLAY);
-        else CopycatSkin.draw(mesh, bone, ps.last().pose(), ps.last().normal(), skin, be.getLevel(), be.getBlockPos(), buffers, light, OverlayTexture.NO_OVERLAY);
+        if (skin == null) {
+            int tint = PaintState.boneTint(be.paint(), bone);
+            if (tint != 0) mesh.drawColored(bone, ps.last(), buffers, light, OverlayTexture.NO_OVERLAY, (tint >> 16) & 255, (tint >> 8) & 255, tint & 255);
+            else mesh.draw(bone, ps.last(), buffers, light, OverlayTexture.NO_OVERLAY);
+        } else CopycatSkin.draw(mesh, bone, ps.last().pose(), ps.last().normal(), skin, be.getLevel(), be.getBlockPos(), buffers, light, OverlayTexture.NO_OVERLAY);
     }
 }

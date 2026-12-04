@@ -148,11 +148,37 @@ public final class TrackNet {
 
     private static final Map<String, Map<UUID, Long>> SHIP_TRACKS = new HashMap<>();
 
+    private static final Map<String, Map<UUID, Long>> SHIP_MARKED = Statics.server(new HashMap<>());
+
     public static void reportShip(ServerLevel level, UUID owner, int frequency, UUID shipId, long now) {
+        reportShip(level, owner, frequency, shipId, now, false);
+    }
+
+    public static void reportShip(ServerLevel level, UUID owner, int frequency, UUID shipId, long now, boolean marked) {
         if (owner == null || shipId == null) return;
-        Map<UUID, Long> m = SHIP_TRACKS.computeIfAbsent(key(level, owner, frequency), k -> new HashMap<>());
+        String k = key(level, owner, frequency);
+        Map<UUID, Long> m = SHIP_TRACKS.computeIfAbsent(k, x -> new HashMap<>());
         if (m.size() > 64) m.clear();
         m.put(shipId, now + SHIP_TTL);
+        if (marked) {
+            Map<UUID, Long> mk = SHIP_MARKED.computeIfAbsent(k, x -> new HashMap<>());
+            if (mk.size() > 64) mk.clear();
+            mk.put(shipId, now + SHIP_TTL);
+        }
+    }
+
+    public static boolean isShipMarkedHostile(ServerLevel level, UUID owner, int frequency, UUID shipId, long now) {
+        if (owner == null || shipId == null) return false;
+        Map<UUID, Long> m = SHIP_MARKED.get(key(level, owner, frequency));
+        if (m == null) return false;
+        m.entrySet().removeIf(e -> e.getValue() < now);
+        return m.containsKey(shipId);
+    }
+
+    public static void clearShipMark(ServerLevel level, UUID owner, int frequency, UUID shipId) {
+        if (owner == null || shipId == null) return;
+        Map<UUID, Long> m = SHIP_MARKED.get(key(level, owner, frequency));
+        if (m != null) m.remove(shipId);
     }
 
     public static List<UUID> shipTracks(ServerLevel level, UUID owner, int frequency, long now) {

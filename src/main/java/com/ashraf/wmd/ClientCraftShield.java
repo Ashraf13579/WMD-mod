@@ -51,6 +51,17 @@ public final class ClientCraftShield {
     private static final List<Shatter> SHATTERS = Statics.client(new ArrayList<>());
     private static Level seenLevel;
 
+    static float hitPulse(UUID ship, double now) {
+        if (ship == null) return 0.0F;
+        float best = 0.0F;
+        for (Ripple r : RIPPLES) {
+            if (!ship.equals(r.ship())) continue;
+            double a = (now - r.t0()) / Balance.CSH_RIPPLE_TICKS;
+            if (a >= 0.0 && a < 1.0) best = Math.max(best, (float) (1.0 - a) * Math.min(1.0F, r.power()));
+        }
+        return best;
+    }
+
     static void receive(CraftShieldPayload p) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;

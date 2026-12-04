@@ -30,6 +30,8 @@ public class TailhookBlockEntity extends ProcessUnitBlockEntity implements Owned
 
     static final float EXT_SLIDE_PX = 8.0F;
 
+    static final float FIT_SLIDE_PX = 12.0F;
+
     private static final Map<ResourceKey<Level>, Map<UUID, Set<Long>>> HOOKS = Statics.server(new HashMap<>());
 
     private final OwnerData ownerData = new OwnerData();
@@ -45,6 +47,7 @@ public class TailhookBlockEntity extends ProcessUnitBlockEntity implements Owned
 
     private double lastT = Double.NaN;
     private float extShown;
+    float extShown() { return extShown; }
     private boolean caughtShown;
 
     public TailhookBlockEntity(BlockPos pos, BlockState state) {
@@ -169,6 +172,8 @@ public class TailhookBlockEntity extends ProcessUnitBlockEntity implements Owned
         final float slide = EXT_SLIDE_PX * extShown;
         model.getBone("arm").ifPresent(b -> b.setRotX(a));
         model.getBone("ext").ifPresent(b -> b.setPosZ(slide));
+        model.getBone("fit_arm").ifPresent(b -> b.setRotX(a));
+        model.getBone("fit_ext").ifPresent(b -> b.setPosZ(FIT_SLIDE_PX * extShown));
     }
 
     @Override protected List<FluidTank> tanks() { return List.of(); }

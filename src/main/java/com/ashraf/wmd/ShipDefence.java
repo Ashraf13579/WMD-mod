@@ -52,6 +52,8 @@ public final class ShipDefence {
         return new Vec3(a[4], a[5], a[6]);
     }
 
+    public static Vec3 perSecond(ServerLevel level, SableBridge.ShipInfo s) { return velocity(level, s).scale(20.0); }
+
     private static double distToBox(AABB b, Vec3 p) {
         double dx = Math.max(Math.max(b.minX - p.x, 0.0), p.x - b.maxX), dy = Math.max(Math.max(b.minY - p.y, 0.0), p.y - b.maxY), dz = Math.max(Math.max(b.minZ - p.z, 0.0), p.z - b.maxZ);
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -61,8 +63,10 @@ public final class ShipDefence {
         return new Vec3(Math.max(b.minX, Math.min(b.maxX, p.x)), Math.max(b.minY, Math.min(b.maxY, p.y)), Math.max(b.minZ, Math.min(b.maxZ, p.z)));
     }
 
-    static boolean eligible(ServerLevel sl, UUID owner, UUID ship, long now) {
-        return ShipTargets.isDesignated(owner, ship, now) || ShipFaction.isHostileTo(owner, sl, ship);
+    static boolean eligible(ServerLevel sl, UUID owner, int frequency, UUID ship, long now) {
+        return ShipTargets.isDesignated(owner, ship, now)
+                || TrackNet.isShipMarkedHostile(sl, owner, frequency, ship, now)
+                || ShipFaction.isHostileTo(owner, sl, ship);
     }
 
     private static Set<UUID> candidates(ServerLevel sl, UUID owner, int frequency, long now) {
@@ -78,7 +82,7 @@ public final class ShipDefence {
         Target best = null;
         for (UUID id : candidates(sl, owner, frequency, now)) {
             SableBridge.ShipInfo s = SableBridge.shipInfo(sl, id);
-            if (s == null || !eligible(sl, owner, id, now)) continue;
+            if (s == null || !eligible(sl, owner, frequency, id, now)) continue;
             double d = distToBox(s.worldBounds(), gun);
             if (d > Balance.CIWS_SHIP_RANGE) continue;
             Vec3 c = s.worldCenter();
@@ -200,7 +204,7 @@ public final class ShipDefence {
             double bestD = Double.MAX_VALUE;
             for (UUID id : candidates(sl, owner, freq, now)) {
                 SableBridge.ShipInfo s = SableBridge.shipInfo(sl, id);
-                if (s == null || !eligible(sl, owner, id, now) || chased(pend, id, owner)) continue;
+                if (s == null || !eligible(sl, owner, freq, id, now) || chased(pend, id, owner)) continue;
                 if (AirGate.on() && !s.isLarge() && AirPicture.isAircraft(sl, id)) continue;
                 double d = distToBox(s.worldBounds(), from);
                 if (d > range || from.distanceTo(s.worldCenter()) < Balance.SHIP_INT_MIN_DIST) continue;

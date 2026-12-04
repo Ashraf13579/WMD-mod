@@ -48,6 +48,12 @@ final class Autopilot {
     float orbR = (float) Balance.AP_ORBIT_R_DEF, orbAlt = 140.0F, orbSpd = 50.0F;
     Home home;
 
+    double phX, phZ;
+    int phSize = 1;
+    float phAlt = Balance.PHOTO_MIN_ALT + 20, phSpd = 70.0F;
+    boolean photo;
+    final java.util.BitSet phCov = new java.util.BitSet();
+
     int mode = OFF, leg, phase, goArounds, reason;
     long reasonAt = -1000;
     private float thrTrim = 0.6F, lastRollDeg, lastGammaDeg, outT;
@@ -58,6 +64,11 @@ final class Autopilot {
     private long vLiftLog = Long.MIN_VALUE / 2;
     private int lastBlocks = -1, lastDamaged, emptyTicks, sideResolved = SIDE_LEFT, circuitLeg = -1, rollTicks, chuteAsked;
     private double circuitSide = 1.0, groundSeen = Double.NaN, stall = -1.0;
+
+    private double proven;
+
+    boolean burner;
+    private int burnerShort, burnerSpare;
     private long stallAt = Long.MIN_VALUE / 2, ownDropAt = Long.MIN_VALUE / 2, fuelAt = Long.MIN_VALUE / 2;
     private float fuelShare = Float.NaN, fuelThen = Float.NaN;
     private long fuelThenAt;
@@ -89,11 +100,19 @@ final class Autopilot {
 
         if (HeliRotorBlockEntity.aboard(c.sl(), c.ship())) return "message.wmd.ap.heli";
         if (LandingGearBlockEntity.onWheels(c.sl(), c.ship())) return "message.wmd.ap.on_ground";
-        double v = c.vel().length();
-        refreshStall(c, true);
-        if (v < letGoSpeed()) return "message.wmd.ap.too_slow";
         if (m == ROUTE && route.isEmpty()) return "message.wmd.ap.no_route";
         if (m == HOME && home == null) return "message.wmd.ap.no_home";
+        double v = c.vel().length();
+        refreshStall(c, true);
+
+        if (v < Balance.AP_ENGAGE_MIN_SPEED || c.vel().y < -Balance.AP_ENGAGE_MAX_SINK) {
+            Wmd.LOGGER.info(String.format(java.util.Locale.ROOT, "[ap] %s refused: v %.1f climb %.1f at y %.0f (needs %.0f b/s, sinking under %.0f); wing estimate %.1f",
+                    c.ship().toString().substring(0, 8), v, c.vel().y, c.at().y, Balance.AP_ENGAGE_MIN_SPEED, Balance.AP_ENGAGE_MAX_SINK, stall));
+            return "message.wmd.ap.too_slow";
+        }
+        proven = v;
+        vLift = Math.min(vLift, proven);
+        burnerShort = burnerSpare = 0;
         mode = m; leg = 0; reason = R_NONE; goArounds = 0; decided = false; gearAsked = false; circuitLeg = -1; rollTicks = 0; chuteAsked = 0; resetApproach();
         phase = m == HOME ? (landLevel == LAND_RETURN ? PH_CIRCLE : PH_RETURN) : 0;
         if (m == ROUTE) leg = nearestLeg(c);
@@ -124,11 +143,24 @@ final class Autopilot {
         return engage(c, HOLD);
     }
 
+    String engageOrbit(Ctx c, Vec3 at) {
+        double v = c.vel().length(), x = orbX, z = orbZ;
+        float r = orbR, alt = orbAlt, spd = orbSpd;
+        orbX = at.x; orbZ = at.z;
+        orbR = (float) Math.max(Balance.AP_ORBIT_R_DEF, v * v / (WingTrails.GRAV * Math.tan(Math.toRadians(Balance.POD_ORBIT_BANK))));
+        orbAlt = (float) Math.max(c.at().y, at.y + Balance.POD_ORBIT_MIN_ABOVE);
+        orbSpd = (float) v;
+        String why = engage(c, ORBIT);
+        if (why != null) { orbX = x; orbZ = z; orbR = r; orbAlt = alt; orbSpd = spd; }
+        return why;
+    }
+
     void letGo(int why, long now) {
         crewless = false;
         launchGrace = 0;
         if (mode == OFF) return;
         mode = OFF; reason = why; reasonAt = now;
+        proven = 0.0;
     }
 
     int reasonShown(long now) { return now - reasonAt < Balance.AP_REASON_TICKS ? reason : R_NONE; }
@@ -199,6 +231,7 @@ final class Autopilot {
         boolean ground = mode == HOME && (phase == PH_ROLL || phase == PH_FLARE);
         if (launchGrace > 0) launchGrace--;
         else if (!ground && v < letGoSpeed()) { letGo(R_STALL, c.now()); return null; }
+        if (mode != HOLD && mode != ROUTE && mode != ORBIT) burner = false;
         Out o = switch (mode) {
             case HOLD -> fly(c, holdHdg, holdAlt, holdSpd, Balance.AP_BANK_MAX);
             case ROUTE -> route(c);
@@ -278,10 +311,12 @@ final class Autopilot {
         return (float) Mth.clamp(thrTrim + Balance.AP_K_SPD * e, 0.0, 1.0);
     }
 
-    private double minSpeed() { return Math.max(stall > 0.0 ? stall * Balance.AP_MIN_SPEED_K : Balance.AP_MIN_SPEED_FALLBACK, vLift); }
+    private double minSpeed() { return Math.max(stall > 0.0 ? stallSeen() * Balance.AP_MIN_SPEED_K : Balance.AP_MIN_SPEED_FALLBACK, vLift); }
+
+    private double stallSeen() { return proven > 0.0 && stall > 0.0 ? Math.min(stall, proven / Balance.AP_MIN_SPEED_K) : stall; }
 
     private double letGoSpeed() {
-        double a = stall > 0.0 ? stall * Balance.AP_STALL_LETGO : 0.0;
+        double a = stall > 0.0 ? stallSeen() * Balance.AP_STALL_LETGO : 0.0;
         double b = vLift > 0.0 ? (vLift - Balance.AP_STICK_SPD_ADD) * Balance.AP_LETGO_LIFT_K : 0.0;
         return Math.max(a, b);
     }
@@ -313,7 +348,21 @@ final class Autopilot {
         double gDown = Math.min(Balance.AP_PITCH_MAX, Math.toDegrees(Math.asin(Math.min(1.0, Balance.AP_VS_DOWN / v))));
         double gUp = Math.min(Balance.AP_PITCH_MAX, Math.toDegrees(Math.asin(Math.min(1.0, Balance.AP_VS_UP / v))));
         double g = Mth.clamp(Balance.AP_K_ALT * err, -gDown, gUp);
-        return new Out(climb(c, g), s[0], s[1], energy(c, g, speed(c, cap(spd))), false);
+        float thr = energy(c, g, speed(c, cap(spd)));
+        burner(c, thr, cap(spd), err);
+        return new Out(climb(c, g), s[0], s[1], burner ? 1.0F : thr, false);
+    }
+
+    private void burner(Ctx c, float thr, double spd, double err) {
+        if (mode != HOLD && mode != ROUTE && mode != ORBIT) { burner = false; return; }
+        double v = c.vel().length();
+        if (!burner) {
+            burnerShort = thr >= 0.99F && (spd - v > Balance.AP_AB_SHORT || err > Balance.AP_AB_ERR && c.vel().y < 0.0) ? burnerShort + 1 : 0;
+            if (burnerShort >= Balance.AP_AB_TICKS) { burner = true; burnerShort = burnerSpare = 0; }
+        } else {
+            burnerSpare = v - spd > Balance.AP_AB_SPARE && err < Balance.AP_AB_ERR ? burnerSpare + 1 : 0;
+            if (burnerSpare >= Balance.AP_AB_TICKS) { burner = false; burnerShort = burnerSpare = 0; thrTrim = 1.0F; }
+        }
     }
 
     private long pullupLog = Long.MIN_VALUE / 2;
@@ -376,6 +425,13 @@ final class Autopilot {
             leg++;
             if (leg >= route.size()) {
                 Wp last = route.get(route.size() - 1);
+                if (photo) {
+                    if (home != null && engage(c, HOME) == null) return home(c);
+                    orbX = phX; orbZ = phZ; orbAlt = Math.max(last.alt(), Balance.PHOTO_MIN_ALT); orbSpd = last.spd();
+                    orbR = (float) Mth.clamp(phSide() / 2.0, Balance.AP_ORBIT_R_MIN, Balance.AP_ORBIT_R_MAX);
+                    mode = ORBIT; sideResolved = side == SIDE_AUTO ? turretSide(c) : side;
+                    return step2(c);
+                }
                 if (end == END_LOOP) leg = 0;
                 else if (end == END_HOLD) { holdHdg = (float) c.heading(); holdAlt = last.alt(); holdSpd = last.spd(); mode = HOLD; }
                 else { orbX = last.x(); orbZ = last.z(); orbAlt = last.alt(); orbSpd = last.spd(); mode = ORBIT; sideResolved = side == SIDE_AUTO ? turretSide(c) : side; }
@@ -1026,10 +1082,66 @@ final class Autopilot {
         if (in.contains("side")) side = Mth.clamp(in.getInt("side"), 0, 2);
         if (in.contains("floor")) floor = Mth.clamp(in.getInt("floor"), Balance.AP_FLOOR_MIN, Balance.AP_FLOOR_MAX);
         if (in.contains("land")) landLevel = Mth.clamp(in.getInt("land"), 0, 2);
+        if (in.contains("px")) { double x = in.getDouble("px"), z = in.getDouble("pz"); if (Double.isFinite(x) && Double.isFinite(z) && Math.abs(x) < 3.0E7 && Math.abs(z) < 3.0E7 && !photo) { phX = x; phZ = z; } }
+        if (in.contains("psz") && !photo) phSize = Mth.clamp(in.getInt("psz"), 0, Balance.PHOTO_SIZES.length - 1);
+        if (in.contains("pa")) phAlt = Mth.clamp(fin(in.getFloat("pa"), phAlt), Balance.PHOTO_MIN_ALT, Balance.AP_ALT_MAX);
+        if (in.contains("ps")) phSpd = (float) Mth.clamp(fin(in.getFloat("ps"), phSpd), 10.0, Balance.AIRCRAFT_MAX_SPEED);
     }
 
+    int phSide() { return Balance.PHOTO_SIZES[Mth.clamp(phSize, 0, Balance.PHOTO_SIZES.length - 1)]; }
+
+    static List<Wp> photoStrips(double cx, double cz, int side, float alt, float spd) {
+        int n = Math.max(1, (int) Math.ceil(side / (double) Balance.PHOTO_STRIP));
+        List<Integer> order = new ArrayList<>();
+        for (int k = 0; k < n; k += 2) order.add(k);
+        for (int k = 1; k < n; k += 2) order.add(k);
+        double x0 = cx - side / 2.0, zN = cz - side / 2.0 - Balance.PHOTO_LEAD, zS = cz + side / 2.0 + Balance.PHOTO_LEAD;
+        List<Wp> out = new ArrayList<>();
+        boolean south = true;
+        for (int k : order) {
+            double x = x0 + side * (k + 0.5) / n;
+            out.add(new Wp(x, south ? zN : zS, alt, spd));
+            out.add(new Wp(x, south ? zS : zN, alt, spd));
+            south = !south;
+        }
+        return out;
+    }
+
+    String engagePhoto(Ctx c) {
+        if (phAlt < Balance.PHOTO_MIN_ALT) phAlt = Balance.PHOTO_MIN_ALT;
+        List<Wp> strips = photoStrips(phX, phZ, phSide(), phAlt, phSpd);
+        if (strips.size() > Balance.AP_WP_MAX) return "message.wmd.ap.photo_big";
+        List<Wp> old = new ArrayList<>(route);
+        int oldEnd = end;
+        route.clear(); route.addAll(strips); end = END_ORBIT;
+        String why = engage(c, ROUTE);
+        if (why != null) { route.clear(); route.addAll(old); end = oldEnd; return why; }
+        photo = true; phCov.clear();
+        return null;
+    }
+
+    int phCells() { return Math.max(1, phSide() / Balance.PHOTO_CELL); }
+
+    boolean inPhotoArea(double x, double z) {
+        double h = phSide() / 2.0 + Balance.PHOTO_SWATH;
+        return photo && Math.abs(x - phX) <= h && Math.abs(z - phZ) <= h;
+    }
+
+    int photoCover(double x, double z) {
+        int n = phCells();
+        double x0 = phX - phSide() / 2.0, z0 = phZ - phSide() / 2.0, r2 = Balance.PHOTO_SWATH * Balance.PHOTO_SWATH;
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++) {
+                double dx = x0 + (i + 0.5) * Balance.PHOTO_CELL - x, dz = z0 + (j + 0.5) * Balance.PHOTO_CELL - z;
+                if (dx * dx + dz * dz <= r2) phCov.set(j * n + i);
+            }
+        return photoPct();
+    }
+
+    int photoPct() { int n = phCells(); return (int) Math.floor(100.0 * phCov.cardinality() / (n * n)); }
+
     private static float fin(float v, float fallback) { return Float.isFinite(v) ? v : fallback; }
-    private static float clampAlt(float a) { return Mth.clamp(a, -32.0F, 600.0F); }
+    private static float clampAlt(float a) { return Mth.clamp(a, -32.0F, Balance.AP_ALT_MAX); }
 
     CompoundTag save() {
         CompoundTag t = new CompoundTag();
@@ -1039,6 +1151,8 @@ final class Autopilot {
         t.put("rt", l);
         t.putInt("end", end); t.putDouble("ox", orbX); t.putDouble("oz", orbZ); t.putFloat("or", orbR); t.putFloat("oa", orbAlt); t.putFloat("os", orbSpd);
         t.putInt("side", side); t.putInt("floor", floor); t.putInt("land", landLevel);
+        t.putDouble("px", phX); t.putDouble("pz", phZ); t.putInt("psz", phSize); t.putFloat("pa", phAlt); t.putFloat("ps", phSpd);
+        t.putBoolean("pon", photo); t.putLongArray("pcov", phCov.toLongArray());
         if (home != null) {
             CompoundTag h = new CompoundTag();
             h.putInt("k", home.kind()); h.putDouble("hdg", home.hdg()); h.putDouble("len", home.len()); h.putDouble("eye", home.eye());
@@ -1050,7 +1164,11 @@ final class Autopilot {
     }
 
     void load(CompoundTag t) {
+        photo = false;
         apply(t);
+        photo = t.getBoolean("pon");
+        phCov.clear();
+        if (photo) phCov.or(java.util.BitSet.valueOf(t.getLongArray("pcov")));
         if (t.contains("home", Tag.TAG_COMPOUND)) {
             CompoundTag h = t.getCompound("home");
             int k = h.getInt("k");

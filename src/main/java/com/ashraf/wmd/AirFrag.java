@@ -19,7 +19,6 @@ public final class AirFrag {
     static void burst(ServerLevel level, Vec3 at, Vec3 heading, int kind, UUID owner, UUID ship, UUID entity, int[] plot, boolean refined) {
         if (level == null || at == null) return;
         double rf = AirMissiles.refinedFactor(refined), r = Balance.AAM_FRAG_RADIUS[kind] * rf;
-        AirMissiles.fx(level, at, ParticleTypes.EXPLOSION, 3, 1.2, 0.0);
         AirMissiles.fx(level, at, WmdParticles.LAUNCH_SMOKE.get(), 24, 1.8, 0.04);
         level.playSound(null, at.x, at.y, at.z, WmdSounds.AAM_BURST.get(), SoundSource.HOSTILE, Balance.AAM_BURST_VOLUME, 1.0F);
 
@@ -47,7 +46,7 @@ public final class AirFrag {
         if (shielded) return;
         if (ship == null || ShipStrike.spare(level, ship, owner)) return;
 
-        int off = AirStations.shootOff(level, ship, hull, r);
+        int off = JetDamage.fieldUp(level, ship) ? 0 : AirStations.shootOff(level, ship, hull, r);
         if (off > 0) Wmd.LOGGER.info("Air frag ({}): {} store(s) shot off", AirMissiles.NAMES[kind], off);
         Vec3 toHull = hull.subtract(at);
         Vec3 axis = toHull.lengthSqr() > 0.25 ? toHull.normalize() : heading.lengthSqr() > 1.0E-9 ? heading.normalize() : new Vec3(0, -1, 0);

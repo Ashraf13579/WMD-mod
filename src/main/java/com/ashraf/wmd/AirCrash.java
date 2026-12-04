@@ -141,7 +141,9 @@ final class AirCrash {
         boolean engineHurt = AirEngineBlockEntity.systemsAboard(sl, ship)[1] > 0;
         int broken = 0;
 
+        boolean zonesTook = JetDamage.crash(sl, ship, hitPlot, r, impact);
         for (BlockPos p : plot) {
+            if (zonesTook) break;
             double d = plotGap(p, hitPlot);
             BlockEntity be = sl.getBlockEntity(p);
             if (be instanceof AirEngineBlockEntity eng && d <= r + 2.0) { eng.damage(sl, (impact - Balance.CRASH_MIN) * Balance.CRASH_ENGINE_DMG); continue; }

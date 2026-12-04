@@ -140,7 +140,11 @@ public class BombEntity extends Entity {
         if (isDud()) { dudTick(sl); return; }
         if (fuse() >= 0) { fuseTick(sl); return; }
         if (startPos == null) { discard(); return; }
-        if (tickCount > (type() == BombType.TSAR ? Balance.TSAR_LIFE : life) || getY() < sl.getMinBuildHeight()) { discard(); return; }
+        if (tickCount > (type() == BombType.TSAR ? Balance.TSAR_LIFE : life) || getY() < sl.getMinBuildHeight()) {
+            Wmd.LOGGER.warn("Bomb: {} lost without hitting anything at {} {} {} (age {})", type().id, Mth.floor(getX()), Mth.floor(getY()), Mth.floor(getZ()), tickCount);
+            discard();
+            return;
+        }
         long gt = sl.getGameTime();
         if (gt % Balance.BOMB_RADAR_TICKS == 0 && !Long.valueOf(gt).equals(SENT.get(sl.dimension()))) { SENT.put(sl.dimension(), gt); radarSync(sl); }
         Vec3 pos = position();
@@ -191,11 +195,19 @@ public class BombEntity extends Entity {
             }
         }
 
+        if (Config.Server.chunkLoading()) sl.getChunk(Mth.floor(next.x) >> 4, Mth.floor(next.z) >> 4);
         BlockHitResult hit = SableBridge.clipWorld(sl, new ClipContext(pos, next, ClipContext.Block.COLLIDER, Double.isNaN(sinkFromY) ? ClipContext.Fluid.ANY : ClipContext.Fluid.NONE, this), ownShip);
         if (hit.getType() == HitResult.Type.BLOCK && !ownCells.contains(hit.getBlockPos())) {
             if (t == BombType.BOUNCING && Double.isNaN(sinkFromY) && bounce(sl, hit)) return;
             if (t == BombType.DELAYED) { arm(sl, hit.getLocation()); return; }
             explode(sl, hit.getLocation());
+            return;
+        }
+        double nextGround = sl.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(next.x), Mth.floor(next.z));
+        if (t != BombType.BOUNCING && pos.y >= nextGround - 0.5 && next.y < nextGround - 0.5 && nextGround > sl.getMinBuildHeight()) {
+            Vec3 at = new Vec3(next.x, nextGround, next.z);
+            if (t == BombType.DELAYED) { arm(sl, at); return; }
+            explode(sl, at);
             return;
         }
         if (!whistled && h < 48.0 && vel.y < -0.8 && t != BombType.TSAR) {

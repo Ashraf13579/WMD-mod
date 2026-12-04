@@ -144,7 +144,8 @@ public class ControlSurfaceBlock extends BaseEntityBlock {
         if (!SableBridge.loaded()) tip.add(Component.translatable("tooltip.wmd.needs_sable").withStyle(ChatFormatting.RED));
     }
 
-    public static class BE extends BlockEntity implements CopycatState.Host {
+    public static class BE extends BlockEntity implements CopycatState.Host, PaintState.Host {
+        private final PaintState paint = new PaintState();
         private final CopycatState copycat = new CopycatState();
         private float current, target;
         private float prev;
@@ -155,6 +156,8 @@ public class ControlSurfaceBlock extends BaseEntityBlock {
         public BE(BlockPos pos, BlockState state) { super(AirBlocks.CONTROL_SURFACE_BE.get(), pos, state); }
 
         @Override public CopycatState copycat() { return copycat; }
+        @Override public PaintState paint() { return paint; }
+        @Override public void paintChanged() { copycatChanged(); }
         @Override public void copycatChanged() { setChanged(); if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3); }
 
         public float shown(float pt) { return prev + (current - prev) * pt; }
@@ -228,14 +231,15 @@ public class ControlSurfaceBlock extends BaseEntityBlock {
             current += Mth.clamp(target - current, -step, step);
         }
 
-        @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider r) { super.saveAdditional(tag, r); copycat.save(tag, r); }
+        @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider r) { super.saveAdditional(tag, r); copycat.save(tag, r); paint.save(tag); }
         @Override
         protected void loadAdditional(CompoundTag tag, HolderLookup.Provider r) {
             super.loadAdditional(tag, r);
             copycat.load(tag, r, level != null && level.isClientSide);
+            paint.load(tag, level != null && level.isClientSide);
             if (tag.contains("csT")) target = tag.getFloat("csT");
         }
-        @Override public CompoundTag getUpdateTag(HolderLookup.Provider r) { CompoundTag t = super.getUpdateTag(r); copycat.putSync(t); t.putFloat("csT", target); return t; }
+        @Override public CompoundTag getUpdateTag(HolderLookup.Provider r) { CompoundTag t = super.getUpdateTag(r); copycat.putSync(t); paint.putSync(t); t.putFloat("csT", target); return t; }
         @Override public Packet<ClientGamePacketListener> getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
     }
 }

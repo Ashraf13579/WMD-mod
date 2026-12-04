@@ -24,6 +24,7 @@ public class ServiceReceptacleBlock extends P6DriveBlock {
     }
 
     @Override protected MapCodec<? extends BaseEntityBlock> codec() { return CODEC; }
+    @Override protected boolean mountable() { return true; }
     @Override protected BlockEntityType<? extends AirEngineBlockEntity> beType() { return ServiceBlocks.SERVICE_RECEPTACLE_BE.get(); }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new ServiceReceptacleBlockEntity(pos, state); }
 

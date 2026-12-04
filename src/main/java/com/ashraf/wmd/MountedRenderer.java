@@ -24,16 +24,23 @@ public final class MountedRenderer<T extends BlockEntity> implements BlockEntity
 
     @Override
     public void render(T be, float partialTick, PoseStack ps, MultiBufferSource buffers, int light, int overlay) {
+        if (ModAirframeHide.hidden(be)) return;
+        if (be.getLevel() != null && !SableBridge.inPlotGrid(be.getLevel(), Vec3.atCenterOf(be.getBlockPos())))
+            DhBridge.rememberMachine(be.getBlockPos(), be.getBlockState());
+        boolean folded = JetFrames.pushFold(be, partialTick, ps);
         float gap = wingGap(be);
-        if (Machines.mount(be.getBlockState()) == Direction.UP && gap == 0.0F) { inner.render(be, partialTick, ps, buffers, light, overlay); return; }
-        ps.pushPose();
-        if (gap != 0.0F) {
-            Direction m = Machines.mount(be.getBlockState());
-            ps.translate(m.getStepX() * gap, m.getStepY() * gap, m.getStepZ() * gap);
+        if (Machines.mount(be.getBlockState()) == Direction.UP && gap == 0.0F) inner.render(be, partialTick, ps, buffers, light, overlay);
+        else {
+            ps.pushPose();
+            if (gap != 0.0F) {
+                Direction m = Machines.mount(be.getBlockState());
+                ps.translate(m.getStepX() * gap, m.getStepY() * gap, m.getStepZ() * gap);
+            }
+            MountRender.apply(ps, be.getBlockState());
+            inner.render(be, partialTick, ps, buffers, light, overlay);
+            ps.popPose();
         }
-        MountRender.apply(ps, be.getBlockState());
-        inner.render(be, partialTick, ps, buffers, light, overlay);
-        ps.popPose();
+        if (folded) ps.popPose();
     }
 
     private static final java.util.Map<Long, long[]> WING_GAP_CACHE = Statics.client(new java.util.HashMap<>());
@@ -66,12 +73,24 @@ public final class MountedRenderer<T extends BlockEntity> implements BlockEntity
     @Override public boolean shouldRenderOffScreen(T be) { return inner.shouldRenderOffScreen(be) || spansCells(getRenderBoundingBox(be)); }
 
     static boolean spansCells(AABB b) { return b.getXsize() > 1.01 || b.getYsize() > 1.01 || b.getZsize() > 1.01; }
-    @Override public int getViewDistance() { return inner.getViewDistance(); }
-    @Override public boolean shouldRender(T be, Vec3 cam) { return inner.shouldRender(be, cam); }
+
+    @Override
+    public int getViewDistance() {
+        int d = inner.getViewDistance();
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        int vd = mc == null ? 256 : Math.min(512, mc.options.getEffectiveRenderDistance() * 16 + 32);
+        return Math.max(d, vd);
+    }
+
+    @Override
+    public boolean shouldRender(T be, Vec3 cam) {
+        return Vec3.atCenterOf(be.getBlockPos()).closerThan(cam, getViewDistance());
+    }
 
     @Override
     public AABB getRenderBoundingBox(T be) {
         AABB b = inner.getRenderBoundingBox(be);
+        if (JetFrames.onFold(be) && b != AABB.INFINITE) b = b.inflate(5.0);
         Direction m = Machines.mount(be.getBlockState());
         if (m == Direction.UP || b == AABB.INFINITE || !Double.isFinite(b.getSize())) return b;
         Vec3 c = Vec3.atCenterOf(be.getBlockPos());

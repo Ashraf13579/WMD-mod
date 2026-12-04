@@ -68,8 +68,10 @@ public final class ClientCockpit {
 
     static final KeyMapping SHIELD = key("shield", GLFW.GLFW_KEY_6);
 
+    static final KeyMapping EXTINGUISH = key("extinguish", GLFW.GLFW_KEY_7);
+
     private static final KeyMapping[] ALL = { PITCH_DOWN, PITCH_UP, ROLL_LEFT, ROLL_RIGHT, YAW_LEFT, YAW_RIGHT, THR_UP, THR_DOWN, LOCK, FLARES, RADAR, EJECT, MINIMAL, STN1, STN2, STN3, STN4, JAMMER, CHECK, GUN,
-            GEAR, BRAKE, DESIG, PODCAM, AGMMODE, HOVER, CHUTE, HOOK, REFUEL, JETTISON, STORES, RAMP, THERMAL, REVERSE, CLOAK, SHIELD };
+            GEAR, BRAKE, DESIG, PODCAM, AGMMODE, HOVER, CHUTE, HOOK, REFUEL, JETTISON, STORES, RAMP, THERMAL, REVERSE, CLOAK, SHIELD, EXTINGUISH };
 
     @EventBusSubscriber(modid = Wmd.MODID, value = Dist.CLIENT)
     static final class Keys {
@@ -86,7 +88,7 @@ public final class ClientCockpit {
     private static final int GEAR_HOOK_HOLD = 10;
     private static int abHold, ejectHold, buttons, station, lastP, lastR, lastY, quiet, voiceCd, lockCd, launchCd, pingCd;
     private static float lastThr = -1;
-    private static boolean lastAb, ejectSent, lastGun, lastBrake, lastRev;
+    private static boolean lastAb, ejectSent, lastGun, lastBrake, lastRev, lastPickle, lastPod, lastOrbitKey;
     private static final boolean[] WAS = new boolean[ALL.length];
     private static int lastLineCount;
     private static HumSound hum;
@@ -161,6 +163,12 @@ public final class ClientCockpit {
     static void askStores() { if (seated() != null) buttons |= JetCockpitBlockEntity.B_STORES; }
 
     @SubscribeEvent
+    static void hideCrew(net.neoforged.neoforge.client.event.RenderPlayerEvent.Pre event) {
+        if (AirGate.on() && event.getEntity().getVehicle() instanceof CockpitSeatEntity s && event.getEntity().level().getBlockEntity(s.cockpit()) instanceof JetCockpitBlockEntity c
+                && c.hidesCrew()) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
     static void click(InputEvent.InteractionKeyMappingTriggered event) {
         if (!AirGate.on() || seated() == null) return;
         if (event.isAttack()) buttons |= JetCockpitBlockEntity.B_FIRE;
@@ -172,6 +180,7 @@ public final class ClientCockpit {
 
     @SubscribeEvent
     static void tick(ClientTickEvent.Post event) {
+        JetFrames.tick();
         if (!AirGate.on()) return;
         CockpitSeatEntity s = seated();
         if (s == null) {
@@ -195,7 +204,7 @@ public final class ClientCockpit {
         if (ClientAutopilotBridge.flying(s.cockpit())) {
             ApHudPayload ah = ClientAutopilotBridge.hud(s.cockpit());
             if (d[6] || d[7] || p != 0 || r != 0 || y != 0) buttons |= JetCockpitBlockEntity.B_TAKE;
-            else if (ah != null) { thr = ah.throttle(); ab = false; }
+            else if (ah != null) { thr = ah.throttle(); ab = h != null && h.has(CockpitHudPayload.F_AB); }
         }
 
         if (pressed(8, d[8])) buttons |= JetCockpitBlockEntity.B_LOCK;
@@ -204,6 +213,7 @@ public final class ClientCockpit {
         if (pressed(17, d[17])) buttons |= JetCockpitBlockEntity.B_JAM;
         if (pressed(34, d[34])) buttons |= JetCockpitBlockEntity.B_CLOAK;
         if (pressed(35, d[35])) buttons |= JetCockpitBlockEntity.B_SHIELD;
+        if (pressed(36, d[36])) buttons |= JetCockpitBlockEntity.B_EXTINGUISH;
         if (pressed(18, d[18])) buttons |= JetCockpitBlockEntity.B_CHECK;
 
         if (d[20]) { if (++gearHold == GEAR_HOOK_HOLD) buttons |= JetCockpitBlockEntity.B_TAILHOOK; }
@@ -234,10 +244,21 @@ public final class ClientCockpit {
         if (sd != null) { buttons |= JetCockpitBlockEntity.B_SLEW; slewDir = sd; }
         boolean change = buttons != 0 || station != 0 || p != lastP || r != lastR || y != lastY || Math.abs(thr - lastThr) > 0.005F || ab != lastAb || gunNow != lastGun
                 || d[21] != lastBrake || d[33] != lastRev;
+        boolean pickle = ClientCcrp.current(s.cockpit()) != null && mc.options.keyAttack.isDown() && mc.screen == null;
+        change |= pickle != lastPickle;
+        boolean podNow = ClientPodCam.active();
+        boolean orbitKey = ClientPodCam.looking() && down(ClientAutopilot.AUTOPILOT);
+        if (orbitKey && !lastOrbitKey) buttons |= JetCockpitBlockEntity.B_PODORBIT;
+        lastOrbitKey = orbitKey;
+        change |= podNow != lastPod || (buttons & JetCockpitBlockEntity.B_PODORBIT) != 0;
+        lastPod = podNow;
         if (change || ++quiet >= 10) {
             net.minecraft.world.phys.Vec3 slewD = (buttons & JetCockpitBlockEntity.B_SLEW) != 0 ? slewDir : null;
-            net.minecraft.world.phys.Vec3 aim = (buttons & (JetCockpitBlockEntity.B_DESIG | JetCockpitBlockEntity.B_SLEW)) != 0 ? ClientPodCam.eye() : null;
+            net.minecraft.world.phys.Vec3 aim = (buttons & (JetCockpitBlockEntity.B_DESIG | JetCockpitBlockEntity.B_SLEW | JetCockpitBlockEntity.B_PODORBIT)) != 0 ? ClientPodCam.eye() : null;
             net.minecraft.world.phys.Vec3 aimD = aim == null ? null : slewD != null && (buttons & JetCockpitBlockEntity.B_DESIG) == 0 ? slewD : ClientPodCam.lookDir();
+            if (pickle) buttons |= JetCockpitBlockEntity.B_PICKLE;
+            if (podNow) buttons |= JetCockpitBlockEntity.B_PODVIEW;
+            lastPickle = pickle;
             if (d[33]) buttons |= JetCockpitBlockEntity.B_REVERSE;
             PacketDistributor.sendToServer(new CockpitInputPayload(s.cockpit(), s.seatIndex(), p, r, y, thr, ab, buttons, station, gunNow, d[21],
                     aim == null ? Float.NaN : (float) aim.x, aim == null ? Float.NaN : (float) aim.y, aim == null ? Float.NaN : (float) aim.z,
@@ -306,6 +327,7 @@ public final class ClientCockpit {
         JetHud.render(g, mc.font, h, ClientRwr.lines(), minimal, thr, ab, ejectHold / (float) Balance.EJECT_HOLD_TICKS, slide,
                 t < 8.0F ? 1.0F : Math.max(0.0F, 1.0F - (t - 8.0F)), dt.getGameTimeDeltaPartialTick(true));
         if (!minimal) ApHud.render(g, mc.font, s.cockpit());
+        JetDamageHud.render(g, mc.font, s.cockpit(), EXTINGUISH.getTranslatedKeyMessage());
     }
 
     static BlockPos seatedCockpit() { CockpitSeatEntity s = seated(); return s == null ? null : s.cockpit(); }

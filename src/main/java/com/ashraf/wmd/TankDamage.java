@@ -167,6 +167,7 @@ public final class TankDamage {
         for (Holder h : live(sl)) {
             double d = distance(pos, h.tankBox());
             if (d >= reach || seen(sl, h, pos)) continue;
+            if (h instanceof net.minecraft.world.level.block.entity.BlockEntity tb && JetDamage.framedAt(sl, tb.getBlockPos())) continue;
             if (CraftShield.anyUp() && h instanceof net.minecraft.world.level.block.entity.BlockEntity be) {
                 UUID ship = SableBridge.shipIdAt(sl, be.getBlockPos());
                 if (ship != null && CraftShield.blastStopped(sl, ship, pos, r)) continue;
@@ -177,13 +178,15 @@ public final class TankDamage {
 
     public static void hitAt(ServerLevel sl, Vec3 point, int rounds) {
         if (sl == null || point == null || rounds <= 0 || LIVE.isEmpty() || !Config.Server.tankDamage()) return;
-        for (Holder h : live(sl)) if (h.tankBox().inflate(0.35).contains(point)) h.tankHit(sl, Balance.TANK_ROUND_DMG * rounds);
+        for (Holder h : live(sl)) if (h.tankBox().inflate(0.35).contains(point)
+                && !(h instanceof net.minecraft.world.level.block.entity.BlockEntity tb && JetDamage.framedAt(sl, tb.getBlockPos()))) h.tankHit(sl, Balance.TANK_ROUND_DMG * rounds);
     }
 
     public static void rayAt(ServerLevel sl, Vec3 from, Vec3 to, int blocks) {
         if (sl == null || from == null || to == null || blocks <= 0 || LIVE.isEmpty() || !Config.Server.tankDamage()) return;
         for (Holder h : live(sl)) {
             AABB b = h.tankBox().inflate(0.3);
+            if (h instanceof net.minecraft.world.level.block.entity.BlockEntity tb && JetDamage.framedAt(sl, tb.getBlockPos())) continue;
             if (b.contains(from) || b.clip(from, to).isPresent()) h.tankHit(sl, Balance.TANK_ROUND_DMG * blocks);
         }
     }

@@ -49,7 +49,7 @@ public final class WingModel {
         }
     }
 
-    private record Key(BlockState state, BlockState skin, int halves) {}
+    private record Key(BlockState state, BlockState skin, int halves, int paint) {}
 
     public static final class Baked implements IDynamicBakedModel {
         private final TextureAtlasSprite steel;
@@ -64,15 +64,17 @@ public final class WingModel {
             BlockState skin = data == null ? null : data.get(WingSectionBlock.SKIN);
             Integer hv = data == null ? null : data.get(WingSectionBlock.HALVES);
             int halves = hv == null ? 0 : hv;
-            Key key = new Key(state, skin, halves);
+            Integer pv = data == null ? null : data.get(WingSectionBlock.PAINT);
+            int paint = pv == null ? 0 : pv;
+            Key key = new Key(state, skin, halves, paint);
             List<BakedQuad> q = cache.get(key);
             if (q != null) return q;
-            q = bake(state, skin, halves);
+            q = bake(state, skin, halves, paint);
             if (!q.isEmpty()) cache.put(key, q);
             return q;
         }
 
-        private List<BakedQuad> bake(BlockState st, BlockState skin, int halves) {
+        private List<BakedQuad> bake(BlockState st, BlockState skin, int halves, int paint) {
             WingParts.Shape shape = st == null ? WingParts.Shape.PANEL : st.getValue(WingParts.SHAPE);
             Direction facing = st == null ? Direction.NORTH : st.getValue(WingParts.FACING);
             boolean fin = st != null && st.getValue(WingParts.FIN), mirror = st != null && st.getValue(WingParts.MIRROR);
@@ -101,16 +103,16 @@ public final class WingModel {
                 float[][] p = new float[4][];
                 for (int k = 0; k < 4; k++) p[k] = WingParts.place(v[i + k * 8] - off, v[i + k * 8 + 1], v[i + k * 8 + 2], facing, fin, mirror, level, thick, grow);
                 if (mirror) { float[] t = p[1]; p[1] = p[3]; p[3] = t; }
-                quad(p, face, b, out);
+                quad(p, face, paint, b, out);
             });
             if (halves != 0 && st != null && !fin) {
                 net.minecraft.world.phys.AABB w = WingParts.shape(facing, false, level, thick, grow).bounds();
-                for (float[] box : WingSectionBlock.halfBoxes(halves, (float) w.minY, (float) w.maxY)) box(box, face, b, out);
+                for (float[] box : WingSectionBlock.halfBoxes(halves, (float) w.minY, (float) w.maxY)) box(box, face, paint, b, out);
             }
             return List.copyOf(out);
         }
 
-        private static void box(float[] k, TextureAtlasSprite[] face, QuadBakingVertexConsumer b, List<BakedQuad> out) {
+        private static void box(float[] k, TextureAtlasSprite[] face, int paint, QuadBakingVertexConsumer b, List<BakedQuad> out) {
             float x0 = k[0], y0 = k[1], z0 = k[2], x1 = k[3], y1 = k[4], z1 = k[5];
             float[][][] f = {
                 { { x0, y1, z0 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y1, z0 } },
@@ -119,10 +121,10 @@ public final class WingModel {
                 { { x0, y1, z1 }, { x0, y0, z1 }, { x1, y0, z1 }, { x1, y1, z1 } },
                 { { x0, y1, z0 }, { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 } },
                 { { x1, y1, z1 }, { x1, y0, z1 }, { x1, y0, z0 }, { x1, y1, z0 } } };
-            for (float[][] q : f) quad(q, face, b, out);
+            for (float[][] q : f) quad(q, face, paint, b, out);
         }
 
-        private static void quad(float[][] p, TextureAtlasSprite[] face, QuadBakingVertexConsumer b, List<BakedQuad> out) {
+        private static void quad(float[][] p, TextureAtlasSprite[] face, int paint, QuadBakingVertexConsumer b, List<BakedQuad> out) {
                 float ax = p[2][0] - p[0][0], ay = p[2][1] - p[0][1], az = p[2][2] - p[0][2], bx = p[3][0] - p[1][0], by = p[3][1] - p[1][1], bz = p[3][2] - p[1][2];
                 float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
                 float nl = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
@@ -145,7 +147,10 @@ public final class WingModel {
                     float u = clamp01(q[ia] - ta), w = clamp01(q[ib] - tb);
                     float tv = ib == 1 ? 1.0F - w : w;
                     b.addVertex(q[0], q[1], q[2]);
-                    b.setColor(c, c, c, 255);
+                int pr = paint != 0 ? (c * ((paint >> 16) & 255)) / 255 : c;
+                int pg = paint != 0 ? (c * ((paint >> 8) & 255)) / 255 : c;
+                int pb = paint != 0 ? (c * (paint & 255)) / 255 : c;
+                b.setColor(pr, pg, pb, 255);
                     b.setUv(s.getU(u), s.getV(tv));
                     b.setUv2(0, 0);
                     b.setNormal(nx, ny, nz);

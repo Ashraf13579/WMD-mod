@@ -7,17 +7,24 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
@@ -34,7 +41,8 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
 
     static final int IDLE = 0, MOVE = 1, LOWER = 2, WELD = 3, RAISE = 4, R_MOVE = 5, R_LOWER = 6, RELOAD = 7, R_RAISE = 8;
 
-    static final int ST_NO_RAIL = 0, ST_NO_CRAFT = 1, ST_READY = 2, ST_WORKING = 3, ST_DONE = 4, ST_NO_POWER = 5, ST_MOVED = 6, ST_PARTS = 7, ST_HATCH = 8;
+    static final int ST_NO_RAIL = 0, ST_NO_CRAFT = 1, ST_READY = 2, ST_WORKING = 3, ST_DONE = 4, ST_NO_POWER = 5, ST_MOVED = 6, ST_PARTS = 7, ST_HATCH = 8,
+            ST_TOO_SMALL = 9, ST_BLOCKED = 10, ST_ASSEMBLED = 11, ST_HAND_ASSEMBLE = 12;
 
     static final float UPPER = 23.4F, UNDER_ELBOW = 25.0F, SHOULDER = 3.6F, FOOT0 = 32.0F, MAST_X = 12.0F, MAST_V_MIN = 10.0F / 16.0F;
 
@@ -69,6 +77,28 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
 
     private boolean cNano;
     private int[] cBatch = new int[0];
+
+    private boolean buildMode;
+
+    private boolean buildFree;
+    private BlockPos buildOrigin = BlockPos.ZERO;
+    private Direction buildFacing = Direction.NORTH;
+    private final List<JetDesign.Cell> buildQueue = new ArrayList<>();
+    private JetDesign.Cell buildJob;
+    private int buildTotal, buildDone;
+    private long buildDesign;
+
+    private int buildExt;
+    private UUID buildOwner;
+
+    private record RefitOp(BlockPos plotPos, JetDesign.Cell cell, boolean remove) {}
+    private boolean refitMode;
+    private UUID refitShip;
+    private BlockPos refitCockpit = BlockPos.ZERO;
+    private final List<RefitOp> refitQueue = new ArrayList<>();
+    private RefitOp refitJob;
+    private final java.util.Map<String, Integer> refitAddExtras = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, Integer> refitRefundExtras = new java.util.LinkedHashMap<>();
 
     private float cU, cV, cMast, cArm, pU, pV, pMast, pArm;
     private int cPhase, cViewers;
@@ -248,7 +278,8 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
         lastRefresh = sl.getGameTime();
         boolean was = linked;
         linked = false;
-        if (!link(sl)) { status = ST_NO_RAIL; target = null; queue.clear(); linkForge(); if (was) sync(); return; }
+        if (!link(sl)) { if (running) stop(); status = ST_NO_RAIL; target = null; queue.clear(); linkForge(); if (was) sync(); return; }
+        if ((buildMode || refitMode) && running) { linkForge(); if (!was) sync(); return; }
         linkForge();
         if (!was && phase == IDLE) {
             u = Math.max(0.0F, Math.min(len - 1, hatchU)); vMast = MAST_V_MIN; mast = 0.0F; arm = 90.0F;
@@ -296,6 +327,7 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
         if (running) { autoHold = target; autoHoldRec = recTime; stop(); return; }
         autoHold = null;
         refresh(sl);
+        if (linked && target != null) JetDamage.refitBoosters(sl, target, this);
         if (!linked || target == null || queue.isEmpty()) return;
         begin();
     }
@@ -315,6 +347,16 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
         running = false;
         powerWait = false;
         job = -1;
+        buildMode = false;
+        buildFree = false;
+        buildJob = null;
+        buildQueue.clear();
+        refitMode = false;
+        refitShip = null;
+        refitJob = null;
+        refitQueue.clear();
+        refitAddExtras.clear();
+        refitRefundExtras.clear();
         held = null;
         if (nanoRun) { NaniteForgeBlockEntity f = linkedForge(); if (f != null) f.runDone(); }
         nanoRun = false;
@@ -386,7 +428,7 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
 
                 if (phaseT == 4 || (powerWait && now % 20 == 0)) powerWait = !placeJob(sl);
                 if (powerWait) { phaseT = 5; break; }
-                if (phaseT >= weldTicks()) { job = -1; setPhase(RAISE); }
+                if (phaseT >= weldTicks()) { job = -1; buildJob = null; setPhase(RAISE); }
             }
             case RELOAD -> {
                 moving = false;
@@ -421,6 +463,8 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
     private void setPhase(int p) { phase = p; phaseT = 0; sync(); }
 
     private void next(ServerLevel sl) {
+        if (refitMode) { nextRefit(sl); return; }
+        if (buildMode) { nextBuild(sl); return; }
         AirframeRecords.Rec r = target == null ? null : AirframeRecords.get(sl.getServer()).now(target);
         SableBridge.ShipInfo s = target == null ? null : SableBridge.shipInfo(sl, target);
         if (r == null || s == null || !Crafts.parked(sl, target, null, Balance.GANTRY_PARKED)) { stop(); status = ST_MOVED; sync(); return; }
@@ -431,7 +475,7 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
             if (i >= st.length || st[i] == AirframeRecords.OK) continue;
             Item need = needs(r, i, st[i]);
             if (need == Items.BARRIER) continue;
-            if (need != null && count(need) == 0) { missing++; continue; }
+            if (!canPayCell(sl, r, i, st[i])) { missing++; continue; }
             BlockPos plot = new BlockPos(r.x(i), r.y(i), r.z(i));
             if (st[i] == AirframeRecords.WRONG && sl.getBlockState(plot).hasBlockEntity()) continue;
             float[] g = goalFor(SableBridge.toWorld(sl, Vec3.atCenterOf(plot)));
@@ -461,6 +505,7 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
         nanoRun = false;
         batch.clear();
         autoSig = autoSigNow();
+        if (missing == 0 && target != null) handoffService(sl, target);
         status = missing > 0 ? ST_PARTS : ST_DONE;
         playOnce(sl, WmdSounds.SCANNER_PING.get(), Balance.SND_CLICK, missing > 0 ? 0.8F : 1.2F);
         setPhase(IDLE);
@@ -528,7 +573,83 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
         return left.isEmpty();
     }
 
+    private record RecipeNeed(Ingredient ing, int count) {}
+
+    private static List<RecipeNeed> modRepairCost(ServerLevel sl, Block block, float missingFrac) {
+
+        List<RecipeNeed> out = new ArrayList<>();
+        for (JetRecipe.Need n : JetRecipe.partCost(sl.getRecipeManager(), sl.registryAccess(), block.asItem(), missingFrac)) out.add(new RecipeNeed(n.ing(), n.count()));
+        return out;
+    }
+
+    private boolean canPayPart(ServerLevel sl, Block b) {
+        if (buildFree || count(b.asItem()) > 0) return true;
+        List<RecipeNeed> reqs = modRepairCost(sl, b, 1.0F);
+        return !reqs.isEmpty() && hasAll(reqs);
+    }
+
+    private ItemStack payPart(ServerLevel sl, Block b) {
+        Item part = b.asItem();
+        if (buildFree) return new ItemStack(part);
+        if (count(part) > 0) return take(part);
+        return takeAll(modRepairCost(sl, b, 1.0F)) ? new ItemStack(part) : ItemStack.EMPTY;
+    }
+
+    private boolean hasAll(List<RecipeNeed> reqs) {
+        if (reqs.isEmpty()) return false;
+        int[] avail = new int[PARTS];
+        for (int k = 0; k < PARTS; k++) avail[k] = parts.getStackInSlot(k).getCount();
+        for (RecipeNeed r : reqs) {
+            int rem = r.count();
+            for (int k = 0; k < PARTS && rem > 0; k++) {
+                if (avail[k] <= 0 || !r.ing().test(parts.getStackInSlot(k))) continue;
+                int use = Math.min(avail[k], rem);
+                avail[k] -= use;
+                rem -= use;
+            }
+            if (rem > 0) return false;
+        }
+        return true;
+    }
+
+    private boolean takeAll(List<RecipeNeed> reqs) {
+        if (!hasAll(reqs)) return false;
+        for (RecipeNeed r : reqs) {
+            int rem = r.count();
+            for (int k = 0; k < PARTS && rem > 0; k++) {
+                ItemStack s = parts.getStackInSlot(k);
+                if (s.isEmpty() || !r.ing().test(s)) continue;
+                ItemStack got = parts.extractItem(k, rem, false);
+                rem -= got.getCount();
+            }
+        }
+        return true;
+    }
+
+    private boolean canPayCell(ServerLevel sl, AirframeRecords.Rec r, int i, byte cellStatus) {
+        if (cellStatus == AirframeRecords.DAMAGED) {
+            if (nanoRun) return true;
+            BlockPos p = new BlockPos(r.x(i), r.y(i), r.z(i));
+            if (sl.getBlockEntity(p) instanceof ModWingBlockEntity mw && mw.hp() < mw.kind.maxHp) {
+                if (mw.hp() <= 0 && count(mw.getBlockState().getBlock().asItem()) > 0) return true;
+                float frac = (mw.kind.maxHp - mw.hp()) / (float) Math.max(1, mw.kind.maxHp);
+                List<RecipeNeed> reqs = modRepairCost(sl, mw.getBlockState().getBlock(), frac);
+                return reqs.isEmpty() ? count(Wmd.ENGINE_REPAIR_KIT.get()) > 0 : hasAll(reqs);
+            }
+        }
+        if ((cellStatus == AirframeRecords.MISSING || cellStatus == AirframeRecords.WRONG) && r.state(i).getBlock() instanceof ModWingBlock) {
+            Item it = r.state(i).getBlock().asItem();
+            if (count(it) > 0) return true;
+            List<RecipeNeed> reqs = modRepairCost(sl, r.state(i).getBlock(), 1.0F);
+            return !reqs.isEmpty() && hasAll(reqs);
+        }
+        Item need = needs(r, i, cellStatus);
+        return need == null || count(need) > 0;
+    }
+
     private boolean placeJob(ServerLevel sl) {
+        if (refitMode) return placeRefitJob(sl);
+        if (buildMode) return placeBuildJob(sl);
         AirframeRecords.Rec r = target == null ? null : AirframeRecords.get(sl.getServer()).now(target);
         if (r == null || job < 0 || job >= r.size()) return true;
         BlockPos p = new BlockPos(r.x(job), r.y(job), r.z(job));
@@ -574,12 +695,15 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
                 if (there && cur.hasBlockEntity()) break;
                 if (want.getBlock() instanceof MachineBlock mb && !footprintFree(sl, mb, p, want)) { missing++; break; }
                 Item part = want.getBlock().asItem();
-                if (count(part) == 0) { missing++; break; }
+                List<RecipeNeed> craftReqs = count(part) == 0 && want.getBlock() instanceof ModWingBlock ? modRepairCost(sl, want.getBlock(), 1.0F) : List.of();
+                boolean useRecipe = count(part) == 0 && !craftReqs.isEmpty() && hasAll(craftReqs);
+                if (!useRecipe) { if (count(part) == 0) { missing++; break; } }
                 if (there) {
                     ItemStack old = new ItemStack(cur.getBlock().asItem());
                     if (!old.isEmpty() && !store(old)) { missing++; break; }
                 }
-                ItemStack used = take(part);
+                ItemStack used = useRecipe ? (takeAll(craftReqs) ? new ItemStack(part) : ItemStack.EMPTY) : take(part);
+                if (used.isEmpty()) { missing++; break; }
                 if (forge == null) tote--;
                 sl.setBlock(p, want, 3);
                 if (want.getBlock() instanceof MachineBlock mb) {
@@ -593,8 +717,21 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
             case AirframeRecords.DAMAGED -> {
                 if (forge != null) {
                     if (sl.getBlockEntity(p) instanceof AirEngineBlockEntity ae && ae.damageable() && ae.hp() < Balance.ENGINE_HP && ae.repair()) did = true;
+                    else if (sl.getBlockEntity(p) instanceof ModWingBlockEntity mw && mw.hp() < mw.kind.maxHp) { mw.repairFull(); did = true; }
                 } else if (sl.getBlockEntity(p) instanceof AirEngineBlockEntity ae && ae.damageable() && ae.hp() < Balance.ENGINE_HP
                         && count(Wmd.ENGINE_REPAIR_KIT.get()) > 0 && ae.repair()) { take(Wmd.ENGINE_REPAIR_KIT.get()); tote--; }
+                else if (sl.getBlockEntity(p) instanceof ModWingBlockEntity mw && mw.hp() < mw.kind.maxHp) {
+                    Item whole = mw.getBlockState().getBlock().asItem();
+                    if (mw.hp() <= 0 && count(whole) > 0) {
+                        take(whole); tote--; mw.repairFull(); did = true;
+                    } else {
+                        float frac = (mw.kind.maxHp - mw.hp()) / (float) Math.max(1, mw.kind.maxHp);
+                        List<RecipeNeed> reqs = modRepairCost(sl, mw.getBlockState().getBlock(), frac);
+                        if (!reqs.isEmpty() && takeAll(reqs)) { tote--; mw.repairFull(); did = true; }
+                        else if (reqs.isEmpty() && count(Wmd.ENGINE_REPAIR_KIT.get()) > 0) { take(Wmd.ENGINE_REPAIR_KIT.get()); tote--; mw.repairFull(); did = true; }
+                        else missing++;
+                    }
+                }
             }
             case AirframeRecords.SKIN, AirframeRecords.SETTING -> { if (same) did = applySpec(sl, p, r.spec.get(idx)); }
             default -> {}
@@ -614,7 +751,7 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
 
     private static boolean footprintFree(ServerLevel sl, MachineBlock mb, BlockPos p, BlockState want) {
         Direction facing = want.getValue(MachineBlock.FACING), mount = Machines.mount(want);
-        for (BlockPos l : mb.footprint()) {
+        for (BlockPos l : mb.footprint(want)) {
             BlockPos q = Machines.toWorld(p, facing, mount, l.getX(), l.getY(), l.getZ());
             if (!q.equals(p) && !sl.getBlockState(q).canBeReplaced()) return false;
         }
@@ -670,6 +807,580 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
         be.setChanged();
         BlockState st = sl.getBlockState(p);
         sl.sendBlockUpdated(p, st, st, 3);
+        return true;
+    }
+
+    boolean buildingJet() { return running && (buildMode || refitMode); }
+    int buildDone() { return buildDone; }
+    int buildTotal() { return buildTotal; }
+
+    void stopJetBuild() { if (running && (buildMode || refitMode)) stop(); }
+
+    boolean handoffService(ServerLevel sl, UUID ship) {
+        if (ship == null || !SableBridge.active() || !AirGate.on()) return false;
+        SableBridge.ShipInfo si = SableBridge.shipInfo(sl, ship);
+        if (si == null || !Crafts.parked(sl, ship, null, Balance.GANTRY_PARKED)) return false;
+        UUID owner = getOwner();
+        boolean any = false;
+        for (ServiceArmBlockEntity arm : ServiceArmBlockEntity.near(sl, si.worldCenter(), owner)) {
+            if (arm.startFor(sl, ship)) { any = true; break; }
+        }
+        if (owner != null) {
+            AmmoDepotBlockEntity dep = AmmoDepots.nearest(sl, si.worldCenter(), owner);
+            if (dep != null && Crafts.ownedBy(sl, ship, owner)) {
+                dep.orderCraft(ship, AmmoDepotBlockEntity.MODE_STOCK);
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    boolean serviceUnderRails(ServerLevel sl) {
+        if (!linked && !link(sl)) return false;
+        if (target != null && handoffService(sl, target)) return true;
+        UUID owner = getOwner();
+        if (owner == null || !SableBridge.active()) return false;
+        Vec3 o = origin(), far = o.add(dir(uDir()).scale(len - 1)).add(dir(vDir).scale(span));
+        AABB box = new AABB(o, far).inflate(0.5, 0.0, 0.5).expandTowards(0.0, -Balance.GANTRY_MAST_MAX / 16.0 - 6.0, 0.0);
+        for (SableBridge.ShipInfo s : SableBridge.shipsIntersecting(sl, box)) {
+            UUID co = Crafts.owner(sl, s.id());
+            if (co != null && !ShipStrike.sameSide(owner, co)) continue;
+            if (!Crafts.parked(sl, s.id(), null, Balance.GANTRY_PARKED)) continue;
+            if (handoffService(sl, s.id())) return true;
+        }
+        return false;
+    }
+
+    JetCockpitBlockEntity parkedJetCockpit(ServerLevel sl) {
+        if (!linked && !link(sl)) return null;
+        UUID owner = getOwner();
+        if (owner == null || !SableBridge.active()) return null;
+        Vec3 o = origin(), far = o.add(dir(uDir()).scale(len - 1)).add(dir(vDir).scale(span));
+        AABB box = new AABB(o, far).inflate(0.5, 0.0, 0.5).expandTowards(0.0, -Balance.GANTRY_MAST_MAX / 16.0 - 6.0, 0.0);
+        Vec3 mid = o.add(far).scale(0.5);
+        JetCockpitBlockEntity best = null;
+        double bd = Double.MAX_VALUE;
+        for (SableBridge.ShipInfo s : SableBridge.shipsIntersecting(sl, box)) {
+            UUID co = Crafts.owner(sl, s.id());
+            if (co != null && !ShipStrike.sameSide(owner, co)) continue;
+            if (!Crafts.parked(sl, s.id(), null, Balance.GANTRY_PARKED)) continue;
+            JetCockpitBlockEntity c = JetDamage.cockpit(sl, s.id());
+            if (c == null || !c.framedShown()) continue;
+            double dd = s.worldCenter().distanceToSqr(mid);
+            if (dd < bd) { bd = dd; best = c; }
+        }
+        return best;
+    }
+
+    int parkedJetOrdinal(ServerLevel sl) {
+        JetCockpitBlockEntity c = parkedJetCockpit(sl);
+        return c == null ? -1 : c.frameType().ordinal();
+    }
+
+    private void putOrDrop(ServerLevel sl, ItemStack stack) {
+        if (stack.isEmpty()) return;
+        ItemStack rem = stack.copy();
+        for (int k = 0; k < PARTS && !rem.isEmpty(); k++) rem = parts.insertItem(k, rem, false);
+        if (!rem.isEmpty()) {
+            net.minecraft.world.entity.item.ItemEntity e = new net.minecraft.world.entity.item.ItemEntity(
+                    sl, worldPosition.getX() + 0.5, worldPosition.getY() + 1.2, worldPosition.getZ() + 0.5, rem);
+            sl.addFreshEntity(e);
+        }
+        setChanged();
+    }
+
+    private float[] goalClamped(Vec3 w) {
+        float[] g = goalFor(w);
+        if (g != null) return g;
+        double[] f = frame(w);
+        float cu = (float) Math.max(0.0, Math.min(len - 1.0, f[0]));
+        float cv = (float) Math.max(0.5, Math.min(span - 0.5, f[1]));
+        float cd = (float) Math.max(8.0, Math.min(Balance.GANTRY_MAST_MAX, f[2] * 16.0));
+        return goal(cu, cv, cd);
+    }
+
+    private boolean canPayParts(java.util.Map<String, Integer> need) {
+        for (java.util.Map.Entry<String, Integer> e : need.entrySet())
+            if (count(partItem(e.getKey())) < e.getValue()) return false;
+        return true;
+    }
+
+    boolean startJetRefit(ServerLevel sl, long wantDesign, int wantExt, Player requester) {
+        if (running) return false;
+        linked = false;
+        if (!link(sl)) { status = ST_NO_RAIL; linkForge(); sync(); return false; }
+        linkForge();
+        JetCockpitBlockEntity cockpit = parkedJetCockpit(sl);
+        if (cockpit == null) { status = ST_NO_CRAFT; sync(); return false; }
+        UUID ship = SableBridge.shipIdAt(sl, cockpit.getBlockPos());
+        if (ship == null) { status = ST_NO_CRAFT; sync(); return false; }
+        if (!JetDesign.onePiece(wantDesign) || JetDesign.airframe(wantDesign) != cockpit.frameType()) return false;
+        wantExt = JetDesign.clean(wantDesign, wantExt);
+        if (JetDesign.refuse(wantDesign, wantExt) != null) return false;
+        long[] cur = cockpit.readDesignExt(sl);
+        if (cur == null) return false;
+        long oldDesign = cur[0];
+        int oldExt = (int) cur[1];
+        if (oldDesign == wantDesign && oldExt == wantExt) { status = ST_DONE; sync(); return false; }
+
+        List<JetDesign.Cell> oldCells = JetDesign.cells(oldDesign, oldExt);
+        List<JetDesign.Cell> wantCells = JetDesign.cells(wantDesign, wantExt);
+        List<RefitOp> ops = new ArrayList<>();
+        for (JetDesign.Cell c : oldCells) {
+            if (wantCells.contains(c)) continue;
+            BlockPos p = JetDamage.at(cockpit, c);
+            if (!p.equals(cockpit.getBlockPos()) && JetDamage.there(sl, p, c)) ops.add(new RefitOp(p, c, true));
+        }
+        for (JetDesign.Cell c : wantCells) {
+            if (oldCells.contains(c)) continue;
+            BlockPos p = JetDamage.at(cockpit, c);
+            if (!p.equals(cockpit.getBlockPos()) && !JetDamage.there(sl, p, c)) ops.add(new RefitOp(p, c, false));
+        }
+        if (ops.isEmpty()) ops.add(new RefitOp(cockpit.getBlockPos(), null, false));
+
+        java.util.Map<String, Integer> oldExtras = JetDesign.extras(oldDesign, oldExt);
+        java.util.Map<String, Integer> wantExtras = JetDesign.extras(wantDesign, wantExt);
+        refitAddExtras.clear();
+        refitRefundExtras.clear();
+        for (java.util.Map.Entry<String, Integer> e : wantExtras.entrySet()) {
+            int diff = e.getValue() - oldExtras.getOrDefault(e.getKey(), 0);
+            if (diff > 0) refitAddExtras.put(e.getKey(), diff);
+        }
+        for (java.util.Map.Entry<String, Integer> e : oldExtras.entrySet()) {
+            int diff = e.getValue() - wantExtras.getOrDefault(e.getKey(), 0);
+            if (diff > 0) refitRefundExtras.put(e.getKey(), diff);
+        }
+        boolean free = requester != null && requester.hasInfiniteMaterials();
+        if (!free && !canPayParts(refitAddExtras)) { status = ST_PARTS; sync(); return false; }
+        refitMode = true;
+        buildMode = false;
+        buildFree = free;
+        refitShip = ship;
+        refitCockpit = cockpit.getBlockPos();
+        refitQueue.clear();
+        refitQueue.addAll(ops);
+        refitJob = null;
+        buildTotal = ops.size();
+        buildDone = 0;
+        buildDesign = wantDesign;
+        buildExt = wantExt;
+        buildOwner = getOwner() != null ? getOwner() : (requester != null ? requester.getUUID() : null);
+        target = null;
+        queue.clear();
+        toFix = buildTotal;
+        begin();
+        return true;
+    }
+
+    private void nextRefit(ServerLevel sl) {
+        if (refitShip == null || !Crafts.parked(sl, refitShip, null, Balance.GANTRY_PARKED)
+                || !(sl.getBlockEntity(refitCockpit) instanceof JetCockpitBlockEntity cockpit) || !cockpit.framedShown()) {
+            stop(); status = ST_MOVED; sync(); return;
+        }
+        Direction fwd = cockpit.getBlockState().getValue(MachineBlock.FACING).getOpposite();
+        while (!refitQueue.isEmpty()) {
+            RefitOp op = refitQueue.remove(0);
+            if (!op.remove() && op.cell() != null) {
+                Block b = buildBlock(op.cell());
+                if (b.asItem() != Items.AIR && !canPayPart(sl, b)) { missing++; continue; }
+            }
+            Vec3 w = SableBridge.worldPos(sl, op.plotPos());
+            if (w == null) { missing++; continue; }
+            float[] g = goalClamped(w);
+            if (g == null) { missing++; continue; }
+            boolean needsTote = !op.remove() && op.cell() != null;
+            boolean stocked = nanoRun ? nanoLoaded : tote > 0;
+            if (needsTote && !stocked) {
+                refitQueue.add(0, op);
+                float[] h = nanoRun && forgePos != null ? goal(forgeU, forgeV, (float) ((origin().y - forgeY) * 16.0))
+                        : goal(hatchU, hatchV, (float) ((origin().y - hatchY) * 16.0));
+                if (h == null) { stop(); status = ST_HATCH; sync(); return; }
+                gU = h[0]; gV = h[1]; gMast = h[2]; gArm = h[3];
+                setPhase(R_MOVE);
+                return;
+            }
+            refitJob = op;
+            held = (nanoRun || op.remove() || op.cell() == null) ? null : buildState(op.cell(), fwd);
+            gU = g[0]; gV = g[1]; gMast = g[2]; gArm = g[3];
+            setPhase(MOVE);
+            return;
+        }
+
+        running = false;
+        refitMode = false;
+        refitJob = null;
+        held = null;
+        if (nanoRun) { NaniteForgeBlockEntity f = linkedForge(); if (f != null) f.runDone(); }
+        nanoRun = false;
+        batch.clear();
+        if (missing == 0 && !buildFree && !refitAddExtras.isEmpty()) missing = payParts(refitAddExtras);
+        if (missing == 0) {
+            if (!buildFree) {
+                for (java.util.Map.Entry<String, Integer> e : refitRefundExtras.entrySet()) {
+                    Item it = partItem(e.getKey());
+                    if (it != Items.AIR && e.getValue() > 0) putOrDrop(sl, new ItemStack(it, e.getValue()));
+                }
+            }
+            cockpit.applyUpgrades(JetDesign.upgradeSet(buildDesign, buildExt));
+            AirframeRecords.refreshIfRecorded(sl, refitShip);
+        }
+        refitAddExtras.clear();
+        refitRefundExtras.clear();
+        status = missing > 0 ? ST_PARTS : ST_DONE;
+        playOnce(sl, WmdSounds.SCANNER_PING.get(), Balance.SND_CLICK, missing > 0 ? 0.8F : 1.2F);
+        setPhase(IDLE);
+    }
+
+    private boolean placeRefitJob(ServerLevel sl) {
+        RefitOp op = refitJob;
+        if (op == null || refitShip == null || !Crafts.parked(sl, refitShip, null, Balance.GANTRY_PARKED)
+                || !(sl.getBlockEntity(refitCockpit) instanceof JetCockpitBlockEntity cockpit)) {
+            stop(); status = ST_MOVED; sync(); return true;
+        }
+        NaniteForgeBlockEntity forge = nanoRun ? linkedForge() : null;
+        if (nanoRun) {
+            if (forge == null) { stop(); status = ST_NO_POWER; sync(); return true; }
+            if (!forge.canPay(Balance.NFORGE_BLOCK_FE)) {
+                if (status != ST_NO_POWER) { status = ST_NO_POWER; sync(); }
+                return false;
+            }
+        }
+        BlockPos p = op.plotPos();
+        boolean did = false;
+        if (op.remove()) {
+            BlockState cur = sl.getBlockState(p);
+            if (!cur.isAir()) {
+                if (sl.getBlockEntity(p) instanceof ProcessUnitBlockEntity pu) {
+                    for (ItemStack s : pu.takeUpgrades()) putOrDrop(sl, s);
+                }
+                if (cur.getBlock() instanceof MachineBlock mb) {
+                    Direction f = cur.getValue(MachineBlock.FACING), m = Machines.mount(cur);
+                    for (BlockPos l : mb.footprint(cur)) {
+                        BlockPos q = Machines.toWorld(p, f, m, l.getX(), l.getY(), l.getZ());
+                        if (!q.equals(p) && sl.getBlockState(q).is(Wmd.MACHINE_PART.get())
+                                && sl.getBlockEntity(q) instanceof MachinePartBlockEntity mp && p.equals(mp.getController())) {
+                            sl.setBlock(q, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                        }
+                    }
+                }
+                sl.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                if (!buildFree && cur.getBlock().asItem() != Items.AIR) putOrDrop(sl, new ItemStack(cur.getBlock().asItem()));
+                did = true;
+            }
+            buildDone++;
+        } else if (op.cell() == null) {
+
+            buildDone++;
+            did = true;
+        } else {
+            JetDesign.Cell c = op.cell();
+            Direction fwd = cockpit.getBlockState().getValue(MachineBlock.FACING).getOpposite();
+            Block b = buildBlock(c);
+            BlockState want = buildState(c, fwd);
+            if (sl.getBlockState(p).getBlock() == b) {
+                buildDone++;
+            } else if (!sl.getBlockState(p).canBeReplaced()) {
+                missing++;
+            } else if (b instanceof MachineBlock mb && !footprintFree(sl, mb, p, want)) {
+                missing++;
+            } else {
+                ItemStack used = canPayPart(sl, b) ? payPart(sl, b) : ItemStack.EMPTY;
+                if (used.isEmpty()) {
+                    missing++;
+                } else {
+                    if (!nanoRun) tote--;
+                    sl.setBlock(p, want, 3);
+                    if (b instanceof MachineBlock mb) {
+                        mb.setPlacedBy(sl, p, want, null, used);
+                        giveOwner(sl, op.plotPos(), buildOwner);
+                    }
+                    buildDone++;
+                    did = true;
+                }
+            }
+        }
+        if (forge != null && did) { forge.pay(Balance.NFORGE_BLOCK_FE); forge.rebuilt(); }
+        if (status == ST_NO_POWER) status = ST_WORKING;
+        held = null;
+        playOnce(sl, WmdSounds.ARC_STRIKE.get(), Balance.SND_MECH, nanoRun ? 1.8F : 1.3F);
+        sync();
+        return true;
+    }
+
+    private BlockPos buildPos(JetDesign.Cell c) { return Machines.toWorld(buildOrigin, buildFacing, c.x(), c.y(), c.z()); }
+
+    private static Block buildBlock(JetDesign.Cell c) {
+        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(Wmd.MODID, c.id()));
+    }
+
+    static BlockState buildState(JetDesign.Cell c, Direction facing) {
+        Block b = buildBlock(c);
+        BlockState st = b.defaultBlockState();
+        Direction f = c.south() ? facing.getOpposite() : facing;
+        if (st.hasProperty(MachineBlock.FACING)) st = st.setValue(MachineBlock.FACING, f);
+        if (st.hasProperty(MachineBlock.MOUNT)) st = st.setValue(MachineBlock.MOUNT, c.top() ? facing.getOpposite() : c.down() ? Direction.DOWN : Direction.UP);
+        if (c.mirror() && st.hasProperty(WingParts.MIRROR)) st = st.setValue(WingParts.MIRROR, true);
+        if (st.hasProperty(CraftShieldBlock.NESTED)) st = st.setValue(CraftShieldBlock.NESTED, true);
+        return st;
+    }
+
+    private boolean fitsBuild(BlockPos origin, Direction facing, List<JetDesign.Cell> cells) {
+        for (JetDesign.Cell c : cells) {
+            BlockPos p = Machines.toWorld(origin, facing, c.x(), c.y(), c.z());
+            if (goalFor(Vec3.atCenterOf(p)) == null) return false;
+            BlockState st = buildState(c, facing);
+            if (st.getBlock() instanceof MachineBlock mb) {
+                Direction f = st.getValue(MachineBlock.FACING), m = Machines.mount(st);
+                for (BlockPos l : mb.footprint(st)) {
+                    BlockPos q = Machines.toWorld(p, f, m, l.getX(), l.getY(), l.getZ());
+                    double[] fr = frame(Vec3.atCenterOf(q));
+                    if (fr[0] < -0.5 || fr[0] > len - 0.5 || fr[1] < 0.5 || fr[1] > span - 0.5 || q.getY() >= railA.getY()) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    boolean startJetBuild(ServerLevel sl, long design, int ext, Player requester) {
+        if (running) return false;
+        linked = false;
+        if (!link(sl)) { status = ST_NO_RAIL; linkForge(); sync(); return false; }
+        linkForge();
+        ext = JetDesign.clean(design, ext);
+        List<JetDesign.Cell> cells = JetDesign.cells(design, ext);
+        if (cells.isEmpty()) return false;
+        BlockPos center = railA.relative(uDir(), (len - 1) / 2).relative(vDir, span / 2);
+        int originY = worldPosition.getY() + 1;
+
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (JetDesign.Cell c : cells) {
+            BlockPos p = new BlockPos(c.x(), c.y(), c.z());
+            minX = Math.min(minX, p.getX()); maxX = Math.max(maxX, p.getX());
+            minZ = Math.min(minZ, p.getZ()); maxZ = Math.max(maxZ, p.getZ());
+            BlockState st = buildState(c, Direction.NORTH);
+            if (st.getBlock() instanceof MachineBlock mb) {
+                Direction f = st.getValue(MachineBlock.FACING), m = Machines.mount(st);
+                for (BlockPos l : mb.footprint(st)) {
+                    BlockPos q = Machines.toWorld(p, f, m, l.getX(), l.getY(), l.getZ());
+                    minX = Math.min(minX, q.getX()); maxX = Math.max(maxX, q.getX());
+                    minZ = Math.min(minZ, q.getZ()); maxZ = Math.max(maxZ, q.getZ());
+                }
+            }
+        }
+        int midX = Math.round((minX + maxX) * 0.5F), midZ = Math.round((minZ + maxZ) * 0.5F);
+        Direction first = len >= span ? uDir() : vDir;
+        Direction second = first == uDir() ? vDir : uDir();
+        Direction chosenFacing = null;
+        BlockPos chosenOrigin = null;
+        for (Direction cand : new Direction[] { first, second }) {
+            BlockPos o = center.atY(originY).relative(cand, midZ).relative(cand.getCounterClockWise(), midX);
+            if (fitsBuild(o, cand, cells)) { chosenFacing = cand; chosenOrigin = o; break; }
+        }
+        if (chosenFacing == null) { status = ST_TOO_SMALL; sync(); return false; }
+
+        java.util.Map<BlockPos, Block> expectedCtrls = new java.util.HashMap<>();
+        List<BlockPos> allPos = new ArrayList<>();
+        int bx0 = Integer.MAX_VALUE, by0 = Integer.MAX_VALUE, bz0 = Integer.MAX_VALUE;
+        int bx1 = Integer.MIN_VALUE, by1 = Integer.MIN_VALUE, bz1 = Integer.MIN_VALUE;
+        for (JetDesign.Cell c : cells) {
+            BlockPos p = Machines.toWorld(chosenOrigin, chosenFacing, c.x(), c.y(), c.z());
+            BlockState st = buildState(c, chosenFacing);
+            expectedCtrls.put(p, st.getBlock());
+            allPos.add(p);
+            bx0 = Math.min(bx0, p.getX()); by0 = Math.min(by0, p.getY()); bz0 = Math.min(bz0, p.getZ());
+            bx1 = Math.max(bx1, p.getX()); by1 = Math.max(by1, p.getY()); bz1 = Math.max(bz1, p.getZ());
+            if (st.getBlock() instanceof MachineBlock mb) {
+                Direction f = st.getValue(MachineBlock.FACING), m = Machines.mount(st);
+                for (BlockPos l : mb.footprint(st)) {
+                    BlockPos q = Machines.toWorld(p, f, m, l.getX(), l.getY(), l.getZ());
+                    if (!q.equals(p)) {
+                        allPos.add(q);
+                        bx0 = Math.min(bx0, q.getX()); by0 = Math.min(by0, q.getY()); bz0 = Math.min(bz0, q.getZ());
+                        bx1 = Math.max(bx1, q.getX()); by1 = Math.max(by1, q.getY()); bz1 = Math.max(bz1, q.getZ());
+                    }
+                }
+            }
+        }
+        if (requester != null && !ClaimGuard.mayPlace(sl, requester, allPos, worldPosition)) { status = ST_BLOCKED; sync(); return false; }
+
+        if (SableBridge.active()) {
+            UUID host = SableBridge.shipIdAt(sl, worldPosition);
+            AABB buildBox = new AABB(bx0, by0, bz0, bx1 + 1.0, by1 + 1.0, bz1 + 1.0);
+            for (SableBridge.ShipInfo s : SableBridge.shipsIntersecting(sl, buildBox)) {
+                if (!s.id().equals(host)) { status = ST_BLOCKED; sync(); return false; }
+            }
+        }
+        for (BlockPos p : allPos) {
+            BlockState cur = sl.getBlockState(p);
+            if (cur.canBeReplaced()) continue;
+            Block want = expectedCtrls.get(p);
+            if (want != null && cur.getBlock() == want) continue;
+            if (cur.is(Wmd.MACHINE_PART.get()) && sl.getBlockEntity(p) instanceof MachinePartBlockEntity mp && mp.getController() != null) {
+                Block ctrlWant = expectedCtrls.get(mp.getController());
+                if (ctrlWant != null && sl.getBlockState(mp.getController()).getBlock() == ctrlWant) continue;
+            }
+            status = ST_BLOCKED; sync(); return false;
+        }
+        buildMode = true;
+        buildFree = requester != null && requester.hasInfiniteMaterials();
+        buildOrigin = chosenOrigin;
+        buildFacing = chosenFacing;
+        buildQueue.clear();
+        buildQueue.addAll(cells);
+        buildTotal = cells.size();
+        buildDone = 0;
+        buildDesign = design;
+        buildExt = ext;
+        buildJob = null;
+        buildOwner = getOwner() != null ? getOwner() : (requester != null ? requester.getUUID() : null);
+        target = null;
+        queue.clear();
+        toFix = buildTotal;
+        begin();
+        return true;
+    }
+
+    private void nextBuild(ServerLevel sl) {
+        while (!buildQueue.isEmpty()) {
+            JetDesign.Cell c = buildQueue.remove(0);
+            BlockPos p = buildPos(c);
+            Block b = buildBlock(c);
+            if (sl.getBlockState(p).getBlock() == b) { buildDone++; continue; }
+            Item need = b.asItem();
+            if (need == Items.AIR) continue;
+            if (!canPayPart(sl, b)) { missing++; continue; }
+            float[] g = goalFor(Vec3.atCenterOf(p));
+            if (g == null) { missing++; continue; }
+            boolean stocked = nanoRun ? nanoLoaded : tote > 0;
+            if (!stocked) {
+                buildQueue.add(0, c);
+                float[] h = nanoRun && forgePos != null ? goal(forgeU, forgeV, (float) ((origin().y - forgeY) * 16.0))
+                        : goal(hatchU, hatchV, (float) ((origin().y - hatchY) * 16.0));
+                if (h == null) { stop(); status = ST_HATCH; sync(); return; }
+                gU = h[0]; gV = h[1]; gMast = h[2]; gArm = h[3];
+                setPhase(R_MOVE);
+                return;
+            }
+            buildJob = c;
+            held = nanoRun ? null : buildState(c, buildFacing);
+            gU = g[0]; gV = g[1]; gMast = g[2]; gArm = g[3];
+            setPhase(MOVE);
+            return;
+        }
+        boolean wasBuild = buildMode;
+        running = false;
+        buildMode = false;
+        buildJob = null;
+        held = null;
+        if (nanoRun) { NaniteForgeBlockEntity f = linkedForge(); if (f != null) f.runDone(); }
+        nanoRun = false;
+        batch.clear();
+
+        if (wasBuild && missing == 0 && !buildFree && !framedAlready(sl)) missing = payParts(JetDesign.extras(buildDesign, buildExt));
+        status = missing > 0 ? ST_PARTS : ST_DONE;
+        if (wasBuild && missing == 0) status = assembleJet(sl) ? ST_ASSEMBLED : ST_HAND_ASSEMBLE;
+        if (missing == 0 && target != null) handoffService(sl, target);
+        playOnce(sl, WmdSounds.SCANNER_PING.get(), Balance.SND_CLICK, missing > 0 ? 0.8F : 1.2F);
+        setPhase(IDLE);
+    }
+
+    private boolean framedAlready(ServerLevel sl) {
+        for (JetDesign.Cell c : JetDesign.cells(buildDesign, buildExt))
+            if (sl.getBlockEntity(buildPos(c)) instanceof JetCockpitBlockEntity cockpit && cockpit.framedShown()) return true;
+        return false;
+    }
+
+    int payParts(java.util.Map<String, Integer> need) {
+        int shortBy = 0;
+        for (java.util.Map.Entry<String, Integer> e : need.entrySet()) shortBy += Math.max(0, e.getValue() - count(partItem(e.getKey())));
+        if (shortBy > 0) return shortBy;
+        need.forEach((id, n) -> { for (int i = 0; i < n; i++) take(partItem(id)); });
+        return 0;
+    }
+
+    private static Item partItem(String id) {
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(Wmd.MODID, id));
+    }
+
+    private boolean assembleJet(ServerLevel sl) {
+        if (JetDesign.onePiece(buildDesign))
+            for (JetDesign.Cell c : JetDesign.cells(buildDesign, buildExt))
+                if (sl.getBlockEntity(buildPos(c)) instanceof JetCockpitBlockEntity cockpit && !cockpit.framedShown()) cockpit.setFramed(JetDesign.airframe(buildDesign), JetDesign.upgradeSet(buildDesign, buildExt));
+        if (!SableBridge.active() || SableBridge.shipIdAt(sl, worldPosition) != null) return false;
+        java.util.LinkedHashSet<BlockPos> blocks = new java.util.LinkedHashSet<>();
+        for (JetDesign.Cell c : JetDesign.cells(buildDesign, buildExt)) {
+            BlockPos p = buildPos(c);
+            BlockState st = sl.getBlockState(p);
+            if (st.isAir()) continue;
+            blocks.add(p);
+            if (st.getBlock() instanceof MachineBlock mb) {
+                Direction f = st.getValue(MachineBlock.FACING), m = Machines.mount(st);
+                for (BlockPos l : mb.footprint(st)) {
+                    BlockPos q = Machines.toWorld(p, f, m, l.getX(), l.getY(), l.getZ());
+                    if (!sl.getBlockState(q).isAir()) blocks.add(q.immutable());
+                }
+            }
+        }
+        if (blocks.isEmpty()) return false;
+        List<BlockPos> list = new ArrayList<>(blocks);
+        String key = JetDesign.presetKey(buildDesign);
+        String name = key.endsWith(".custom") ? "Modular jet" : key.substring(key.lastIndexOf('.') + 1).toUpperCase(java.util.Locale.ROOT);
+        UUID ship = SableBridge.assembleShip(sl, list.get(0), list, name);
+        if (ship == null) return false;
+        playOnce(sl, WmdSounds.SCANNER_PING.get(), Balance.SND_CLICK, 1.5F);
+        return true;
+    }
+
+    private boolean placeBuildJob(ServerLevel sl) {
+        if (buildJob == null) return true;
+        JetDesign.Cell c = buildJob;
+        BlockPos p = buildPos(c);
+        BlockState want = buildState(c, buildFacing);
+        Block b = want.getBlock();
+        NaniteForgeBlockEntity forge = null;
+        if (nanoRun) {
+            forge = linkedForge();
+            if (forge == null) { stop(); status = ST_NO_POWER; sync(); return true; }
+            if (!forge.canPay(Balance.NFORGE_BLOCK_FE)) {
+                if (status != ST_NO_POWER) { status = ST_NO_POWER; sync(); }
+                return false;
+            }
+        }
+        boolean did = false;
+        if (sl.getBlockState(p).getBlock() == b) {
+            buildDone++;
+        } else if (!sl.getBlockState(p).canBeReplaced() || !sl.getEntitiesOfClass(Player.class, new net.minecraft.world.phys.AABB(p)).isEmpty()) {
+            missing++;
+        } else if (b instanceof MachineBlock mb && !footprintFree(sl, mb, p, want)) {
+            missing++;
+        } else {
+            ItemStack used = canPayPart(sl, b) ? payPart(sl, b) : ItemStack.EMPTY;
+            if (used.isEmpty()) {
+                missing++;
+            } else {
+                if (!nanoRun) tote--;
+                sl.setBlock(p, want, 3);
+                if (b instanceof MachineBlock mb) {
+                    mb.setPlacedBy(sl, p, want, null, used);
+                    giveOwner(sl, p, buildOwner);
+                }
+                if ("landing_gear".equals(c.id()) && c.x() == 0 && sl.getBlockEntity(p) instanceof LandingGearBlockEntity g) {
+                    for (int i = 0; i < 4 && g.role() != LandingGearBlockEntity.NOSE; i++) g.cycleRole();
+                }
+                if ("twin_jet".equals(c.id()) && sl.getBlockEntity(p) instanceof JetEngineBlockEntity je) {
+                    int eng = JetDesign.Opt.ENGINE.get(buildDesign);
+                    int wantLayout = eng == 1 ? 1 : eng == 2 ? 2 : 0;
+                    for (int i = 0; i < 3 && je.layout() != wantLayout; i++) je.nextLayout();
+                }
+                buildDone++;
+                did = true;
+            }
+        }
+        if (forge != null && did) { forge.pay(Balance.NFORGE_BLOCK_FE); forge.rebuilt(); }
+        if (status == ST_NO_POWER) status = ST_WORKING;
+        held = null;
+        playOnce(sl, WmdSounds.ARC_STRIKE.get(), Balance.SND_MECH, nanoRun ? 1.8F : 1.3F);
+        sync();
         return true;
     }
 
@@ -785,6 +1496,11 @@ public class GantryCabinetBlockEntity extends ProcessUnitBlockEntity implements 
     }
 
     private int[] batchPoints(ServerLevel sl) {
+        if (buildMode) {
+            if (buildJob == null) return new int[0];
+            Vec3 w = Vec3.atCenterOf(buildPos(buildJob));
+            return new int[] { (int) Math.round(w.x * 16.0), (int) Math.round(w.y * 16.0), (int) Math.round(w.z * 16.0) };
+        }
         AirframeRecords.Rec r = target == null ? null : AirframeRecords.get(sl.getServer()).now(target);
         if (r == null || job < 0 || job >= r.size()) return new int[0];
         List<Integer> idx = new ArrayList<>();

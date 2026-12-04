@@ -127,11 +127,30 @@ public class SurveyScannerBlockEntity extends ProcessUnitBlockEntity implements 
         if (level != null) level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
     }
 
+    private UUID findAnyParked(ServerLevel sl) {
+        UUID owner = getOwner();
+        if (owner == null || !SableBridge.active()) return null;
+        Vec3 c = SableBridge.worldPos(sl, worldPosition);
+        UUID own = SableBridge.shipIdAt(sl, worldPosition);
+        UUID best = null;
+        double bd = Double.MAX_VALUE;
+        for (SableBridge.ShipInfo s : SableBridge.shipsIntersecting(sl, new AABB(c, c).inflate(Balance.SCANNER_RANGE))) {
+            if (s.id().equals(own)) continue;
+            UUID co = Crafts.owner(sl, s.id());
+            if (co != null && !ShipStrike.sameSide(owner, co)) continue;
+            if (!Crafts.parked(sl, s.id(), null, Balance.SCANNER_PARKED)) continue;
+            double dd = s.worldCenter().distanceToSqr(c);
+            if (dd < bd) { bd = dd; best = s.id(); }
+        }
+        return best;
+    }
+
     void use(net.minecraft.server.level.ServerPlayer sp) {
         if (!(level instanceof ServerLevel sl) || !AirGate.on()) return;
         UUID c = target != null && SableBridge.shipInfo(sl, target) != null ? target : findCraft(sl);
+        if (c == null) c = findAnyParked(sl);
         if (c == null) { sp.displayClientMessage(status(), true); return; }
-        if (cycleAt < 0 && hasPower()) startScan(sl, c);
+        if (cycleAt < 0 && hasPower() && AirframeRecords.get(sl.getServer()).now(c) != null) startScan(sl, c);
         AirframeRecords.openFor(sp, c);
     }
 

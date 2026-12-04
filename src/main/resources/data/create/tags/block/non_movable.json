@@ -10,6 +10,10 @@
       "required": false
     },
     {
+      "id": "wmd:air_brake",
+      "required": false
+    },
+    {
       "id": "wmd:air_search_radar",
       "required": false
     },
@@ -794,6 +798,10 @@
       "required": false
     },
     {
+      "id": "wmd:jet_console",
+      "required": false
+    },
+    {
       "id": "wmd:jet_power_core",
       "required": false
     },
@@ -947,6 +955,170 @@
     },
     {
       "id": "wmd:mlrs",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_bay_mid",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_belly_hull",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_canard",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_cockpit_hull",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_cockpit_nighthawk",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_cockpit_tandem",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_intake_chin",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_intake_dsi",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_intake_side",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_mid_awacs",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_mid_shield",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_nose_attacker",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_nose_duckbill",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_nose_fighter",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_nose_needle",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_nose_nighthawk",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_nose_stealth",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_spine_dorsal",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_b2_front",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_b2_rear",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_tail_nighthawk",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_nose_f22",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_intake_f22",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_f22",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_tail_f22",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_systems_plug",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_tail_h",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_tail_single",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_tail_t",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_tail_twin",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_tail_v",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_vtol_mid",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_attacker",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_b2_wing",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_nighthawk",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_carrier",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_delta",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_forward",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_stealth",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_swept",
+      "required": false
+    },
+    {
+      "id": "wmd:mod_wing_swing",
       "required": false
     },
     {
@@ -1548,6 +1720,25 @@
     {
       "id": "wmd:xl_dock",
       "required": false
-    }
+    },
+    "wmd:mod_nose_f35",
+    "wmd:mod_intake_f35",
+    "wmd:mod_wing_f35",
+    "wmd:mod_tail_f35",
+    "wmd:mod_nose_fa18",
+    "wmd:mod_intake_fa18",
+    "wmd:mod_wing_fa18",
+    "wmd:mod_tail_fa18",
+    "wmd:internal_cannon",
+    "wmd:rotary_bay",
+    "wmd:crew_station",
+    "wmd:mod_nose_f14",
+    "wmd:mod_intake_f14",
+    "wmd:mod_wing_f14",
+    "wmd:mod_tail_f14",
+    "wmd:mod_wing_su34",
+    "wmd:mod_tail_su34",
+    "wmd:mod_tail_a10",
+    "wmd:mod_wing_e3"
   ]
 }

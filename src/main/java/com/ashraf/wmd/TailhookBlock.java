@@ -50,6 +50,11 @@ public class TailhookBlock extends UnitBlock implements WrenchUse {
     }
 
     @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+        return net.minecraft.world.phys.shapes.Shapes.empty();
+    }
+
+    @Override
     public VoxelShape machineShape(BlockGetter level, BlockPos controller, BlockPos local, Direction facing) {
         VoxelShape g = MachineShapes.get("tailhook", local, facing);
         return g != null ? g : machineShape();

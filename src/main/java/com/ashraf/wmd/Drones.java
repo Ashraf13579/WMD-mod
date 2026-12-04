@@ -412,6 +412,15 @@ public class Drones extends SavedData {
         Recon.imageShips(server, d.owner, d.tx, d.tz, r);
     }
 
+    static boolean imageAt(MinecraftServer server, UUID owner, int x, int z, int r) {
+        ReconData.Entry e = owner == null ? null : ReconData.get(server).entry(owner);
+        int half = Recon.samples() * Math.max(1, Balance.RECON_SNAPSHOT_STEP) / 2;
+        if (e == null || !e.hasTarget || Math.abs(x - e.tx) > half - r || Math.abs(z - e.tz) > half - r) return false;
+        ReconFill.area(server, owner, e, x, z, r);
+        Recon.imageShips(server, owner, x, z, r);
+        return true;
+    }
+
     static void tell(MinecraftServer server, UUID owner, Component c) {
         ServerPlayer p = server.getPlayerList().getPlayer(owner);
         if (p != null) p.sendSystemMessage(c);
